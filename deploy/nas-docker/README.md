@@ -1,4 +1,4 @@
-# 备品备件库存管理系统 v1.8.64 — NAS Docker 部署包
+# 备品备件库存管理系统 v1.8.65 — NAS Docker 部署包
 
 本目录面向支持 Docker Compose v2 的 x86_64 / ARM64 NAS。应用为单 jar（内嵌前端），数据库独立运行；无需再部署旧仓库中的 Nginx 前端容器。
 
@@ -13,7 +13,7 @@ nas-docker/
 ├── .gitignore
 ├── SHA256SUMS                    # jar 与初始化 SQL 校验值
 ├── app/
-│   ├── warehouse.jar             # v1.8.64，md5 9bd4cbd250fe23ebd907e39e777109f5
+│   ├── warehouse.jar             # v1.8.65，md5 9153fb8fb3b0e70cdce6be8dabbb0575
 │   └── mariadb/bin/              # Linux 下兼容 Windows 命令名的垫片
 ├── initdb/
 │   ├── 01-warehouse.sql          # 31 表空库初始化（含演示数据，仅限首次初始化）
@@ -26,7 +26,7 @@ nas-docker/
 │   ├── upload/                   # 商品图片，对应 jar 内 ./upload/
 │   ├── backup/                   # 系统内快照/清空前快照
 │   ├── import/                   # 全量 Excel 导入文件
-│   └── logs/                     # v1.8.64 应用日志（logs/warehouse.log）
+│   └── logs/                     # v1.8.65 应用日志（logs/warehouse.log）
 └── backups/                      # NAS 侧定时备份输出
 ```
 

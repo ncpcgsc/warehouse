@@ -5,6 +5,12 @@ rem v1.8.62 / OPS-01：等待语句由 timeout 改为 ping -n N+1 127.0.0.1
 rem   原因：cmd 的 timeout 依赖真实控制台输入句柄，stdin 被重定向时（计划任务 / 脚本内联 / 远程调用）
 rem   会立即失败并输出「不支持输入重新定向」，导致等待循环瞬间跑完、误报「应用服务可能未就绪」，
 rem   而 javaw 实际早已启动。ping 不依赖 stdin，行为稳健；-n N+1 约等于 N-1 秒。
+rem
+rem v1.8.65 / OBS-01b：把 javaw 的 stdout/stderr 落盘到 logs\console.log。
+rem   application.yml 的 logging.file.name 只覆盖 logback 初始化之后的日志；
+rem   JVM 极早期错误（参数非法 / jar 损坏 / 类加载失败）此前无处可去。
+rem   用 cmd.exe 包一层做重定向；脚本已 cd /d 到安装目录，
+rem   javaw / jar / 日志全用相对路径，避免引号嵌套与安装目录含空格的问题。
 
 
 echo ========================================
@@ -65,7 +71,8 @@ rem   jar 内置 application.yml 已默认 enabled=false，外部 application.yml 亦覆盖
 rem   此处命令行再显式关闭一次，防止「用旧 jar + 新 start.bat」或「外部 yml 被误删」时重新开洞。
 rem   （Druid StatViewServlet 是 Servlet 注册，不走 Sa-Token 的 MVC 拦截器，
 rem     ADMIN_ONLY_PREFIXES 里的 /druid 对它无效，只能靠 enabled=false 关闭。）
-start "备品备件库存管理系统" /MIN "%JAVA_HOME%\bin\javaw.exe" -Xms128m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar "%PROJECT_DIR%warehouse.jar" --server.port=%APP_PORT% --spring.devtools.restart.enabled=false --spring.datasource.druid.stat-view-servlet.enabled=false
+if not exist "logs" mkdir "logs"
+start "备品备件库存管理系统" /MIN %COMSPEC% /c "jre\bin\javaw.exe -Xms128m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar warehouse.jar --server.port=%APP_PORT% --spring.devtools.restart.enabled=false --spring.datasource.druid.stat-view-servlet.enabled=false > logs\console.log 2>&1"
 echo       等待服务启动（每 2 秒探测一次，最多 180 秒）...
 set "OK=0"
 for /L %%i in (1,1,90) do (

@@ -32,7 +32,7 @@ services:
 
   app:
     build: .
-    image: warehouse:1.8.64
+    image: warehouse:1.8.65
     container_name: warehouse-app
     restart: unless-stopped
     depends_on:
@@ -57,7 +57,7 @@ services:
       - ./data/upload:/app/upload
       - ./data/backup:/app/backup
       - ./data/import:/app/import
-      # v1.8.64 / OBS-01：应用日志落盘 ./logs/warehouse.log（WORKDIR=/app），
+      # v1.8.65 / OBS-01：应用日志落盘 ./logs/warehouse.log（WORKDIR=/app），
       # 不挂卷则容器重建后日志丢失，与现场 javaw 无日志的问题同类。
       - ./data/logs:/app/logs
     healthcheck:
