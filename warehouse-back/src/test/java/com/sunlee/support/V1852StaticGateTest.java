@@ -241,8 +241,12 @@ class V1852StaticGateTest {
         String sa = read(MAIN_JAVA.resolve("com/sunlee/sys/config/SaTokenConfigure.java"));
         assertTrue(sa.contains("${rbac.deny-by-default:true}"),
                 "缺少 deny-by-default 开关（默认应为 true）");
-        assertTrue(sa.contains("throw new BusinessException(\"权限不足：该接口未纳入 RBAC 权限登记"),
-                "未登记端点应被拒绝，不得静默放行");
+        // v1.8.64 / ERR-02：权限拒绝改用 ForbiddenException（→ HTTP 403），
+        // 不得再退回 BusinessException（→ HTTP 200，前端无法按状态码识别越权）。
+        assertTrue(sa.contains("throw new ForbiddenException(\"权限不足：该接口未纳入 RBAC 权限登记"),
+                "未登记端点应被拒绝，且必须抛 ForbiddenException（403 语义）");
+        assertFalse(sa.contains("throw new BusinessException(\"权限不足"),
+                "权限不足不得退回 BusinessException —— 会重新变回 HTTP 200 且前端无法识别");
         assertTrue(sa.contains("static final List<String> LOGIN_ONLY_PATHS"),
                 "LOGIN_ONLY_PATHS 应在 SaTokenConfigure 中作为单一真源");
         assertTrue(sa.contains("matchesAnyPath(LOGIN_ONLY_PATHS, uri)"),

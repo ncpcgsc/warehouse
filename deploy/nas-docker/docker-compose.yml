@@ -32,7 +32,7 @@ services:
 
   app:
     build: .
-    image: warehouse:1.8.63
+    image: warehouse:1.8.64
     container_name: warehouse-app
     restart: unless-stopped
     depends_on:
