@@ -45,6 +45,8 @@ warehouse-back/target/
 *.bak
 *.orig
 *.log
+*.gz
+logs/
 *.pyc
 __pycache__/
 # 一次性排查/拦截/验收脚本与历史备份（保留在工作区，不进版本库）
