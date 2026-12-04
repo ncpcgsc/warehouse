@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sunlee.bus.mapper.GoodsMapper">
+
+    <!-- v1.8.35（复查 N3）：删除 deleteSaleByGoodsId / deleteSaleBackByGoodsId /
+         deleteInportByGoodsId / deleteOutportByGoodsId 四个「按商品软删单据」的 update，
+         引用计数守卫已使它们不可达，且随主数据软删单据违反红线 7。
+         批量版 deleteSaleByGoodsIds / deleteSaleBackByGoodsIds 仍被 ProviderServiceImpl 使用，保留。 -->
+
+    <!-- 2026-08-07: 批量根据商品id软删除商品出库信息（IN，消灭 N+1） -->
+    <update id="deleteSaleByGoodsIds">
+        update bus_sales set isdelete = 1
+        where goodsid in
+        <foreach collection="goodsIds" item="gid" open="(" separator="," close=")">
+            #{gid}
+        </foreach>
+        and isdelete = 0
+    </update>
+
+    <!-- 2026-08-07: 批量根据商品id软删除商品销售退货信息（IN） -->
+    <update id="deleteSaleBackByGoodsIds">
+        update bus_salesback set isdelete = 1
+        where goodsid in
+        <foreach collection="goodsIds" item="gid" open="(" separator="," close=")">
+            #{gid}
+        </foreach>
+        and isdelete = 0
+    </update>
+
+    <!-- 根据客户id软删除商品销售 -->
+    <update id="deleteSaleByCustomerId">
+        update bus_sales set isdelete = 1 where customerid = #{customerid} and isdelete = 0
+    </update>
+
+    <!-- 根据客户id软删除商品销售退货信息 -->
+    <update id="deleteSaleBackByCustomerId">
+        update bus_salesback set isdelete = 1 where customerid = #{customerid} and isdelete = 0
+    </update>
+
+    <!--查询所有库存预警商品（排除已软删除商品）-->
+    <!-- v1.8.53 候选 / D-05：select * 改为显式投影。
+         消费方只有 dashboard 预警表（goodsname / providername / number / dangernum）
+         与 GoodsController.fillProviderNames（需要 providerid）；
+         goodsimg / description / attribute 等大字段对预警列表毫无用途，却会随行数线性放大
+         结果集与序列化开销。providername / categoryname 是 @TableField(exist=false)，
+         原本 select * 也不会映射，由 fillProviderNames 回填。 -->
+    <select id="loadAllWarning" resultType="com.sunlee.bus.entity.Goods">
+        select id, goodsname, size, goodspackage, stocklocation, productcode,
+               price, number, dangernum, providerid, categoryid, available
+        from bus_goods where dangernum > number and isdelete = 0
+    </select>
+
+    <!-- v1.8.60 / PERF-01：预警 TopN（服务端排序 + LIMIT），供首页预警表使用。
+         原实现把全量预警行（历史实测 1506 行 / 595KB）一次性下发，前端只渲染前 50 行，
+         排序也在浏览器里做 —— 传输与主线程排序都是白费。
+         排序口径与前端 sortedWarningGoods 逐条等价：
+           ① 缺货优先：number 为 NULL 或 <= 0 视为缺货（前端 numVal(null)=0）；
+           ② 其余按 库存/安全库存 比值升序（dangernum<=0 时比值取 0）；
+           ③ 追加 id 升序作为确定性次级键（前端原为稳定排序，依赖未定义的初始顺序）。
+         投影与 loadAllWarning 保持一致：providername 由 fillProviderNames 回填，不在 SQL 里取。 -->
+    <select id="loadWarningTop" resultType="com.sunlee.bus.entity.Goods">
+        select id, goodsname, size, goodspackage, stocklocation, productcode,
+               price, number, dangernum, providerid, categoryid, available
+        from bus_goods
+        where dangernum > number and isdelete = 0
+        order by (case when number is null or number &lt;= 0 then 0 else 1 end) asc,
+                 (case when dangernum > 0 then ifnull(number, 0) / dangernum else 0 end) asc,
+                 id asc
+        limit #{limit}
+    </select>
+
+    <!-- v1.8.60 / PERF-01：预警总数（与 TopN 同一过滤条件），供首页角标与「查看全部」判定使用。 -->
+    <select id="countWarning" resultType="long">
+        select count(*) from bus_goods where dangernum > number and isdelete = 0
+    </select>
+
+
+</mapper>

@@ -1,0 +1,12 @@
+.env
+*.log
+data/mariadb/*
+data/upload/*
+data/backup/*
+data/import/*
+backups/*.sql
+backups/*.sql.gz
+!data/upload/.gitkeep
+!data/backup/.gitkeep
+!data/import/.gitkeep
+!backups/.gitkeep

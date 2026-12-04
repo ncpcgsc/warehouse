@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sunlee.bus.mapper.InportMapper">
+
+    <select id="queryInportAnalysis" resultType="java.util.Map">
+        <choose>
+            <when test="type == 'today' or type == 'yesterday'">
+                SELECT HOUR(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY HOUR(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'week'">
+                SELECT DAYOFWEEK(inporttime) - 1 AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAYOFWEEK(inporttime) - 1
+                ORDER BY label
+            </when>
+            <when test="type == 'month'">
+                SELECT DAY(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAY(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'custom'">
+                SELECT DATE_FORMAT(inporttime, '%Y%m%d') AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DATE(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'quarter' or type == 'year'">
+                SELECT MONTH(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY MONTH(inporttime)
+                ORDER BY label
+            </when>
+            <otherwise>
+                SELECT DAY(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAY(inporttime)
+                ORDER BY label
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="queryInportGoodsAnalysis" resultType="java.util.Map">
+        SELECT g.goodsname AS goodsname,
+               IFNULL(SUM(i.number), 0) AS totalNumber,
+               IFNULL(SUM(i.inportprice * i.number), 0) / GREATEST(IFNULL(SUM(i.number), 0), 1) AS price,
+               IFNULL(SUM(i.inportprice * i.number), 0) AS totalAmount,
+               COUNT(*) OVER() AS totalCount
+        FROM bus_inport i
+        LEFT JOIN bus_goods g ON i.goodsid = g.id
+        <where>
+            <if test="startDate != null and startDate != ''">
+                AND inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d')
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY)
+            </if>
+            AND i.isdelete = 0 AND IFNULL(i.paytype, '') &lt;&gt; '期初'
+        </where>
+        GROUP BY i.goodsid
+        ORDER BY totalAmount DESC
+        <!-- v1.8.37（复查 L6）：加 LIMIT 截断，只返回金额 Top N 商品；总数由 COUNT(*) OVER() 携带 -->
+        <!-- v1.8.53 候选 / D-05：limit 漏传时给字面量缺省 500，避免未来新增调用方
+             退化为「无 LIMIT 全量聚合」；Java 侧另有 PaginationUtil.safeLimit 夹紧上限。 -->
+        <choose>
+            <when test="limit != null and limit &gt; 0">
+                LIMIT #{limit}
+            </when>
+            <otherwise>
+                LIMIT 500
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="queryInportCostAnalysis" resultType="java.util.Map">
+        <choose>
+            <when test="type == 'today' or type == 'yesterday'">
+                SELECT HOUR(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY HOUR(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'week'">
+                SELECT DAYOFWEEK(inporttime) - 1 AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAYOFWEEK(inporttime) - 1
+                ORDER BY label
+            </when>
+            <when test="type == 'month'">
+                SELECT DAY(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAY(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'custom'">
+                SELECT DATE_FORMAT(inporttime, '%Y%m%d') AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DATE(inporttime)
+                ORDER BY label
+            </when>
+            <when test="type == 'quarter' or type == 'year'">
+                SELECT MONTH(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY MONTH(inporttime)
+                ORDER BY label
+            </when>
+            <otherwise>
+                SELECT DAY(inporttime) AS label, IFNULL(SUM(inportprice * number), 0) AS total
+                FROM bus_inport
+                WHERE inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0 AND IFNULL(paytype, '') &lt;&gt; '期初'
+                GROUP BY DAY(inporttime)
+                ORDER BY label
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 按供应商汇总采购金额和数量（含年度/月度维度） -->
+    <select id="queryProviderPurchaseSummary" resultType="java.util.Map">
+        SELECT p.id AS providerId, p.providername AS providerName,
+               DATE_FORMAT(i.inporttime, '%Y') AS year,
+               DATE_FORMAT(i.inporttime, '%m') AS month,
+               IFNULL(COUNT(DISTINCT i.id), 0) AS orderCount,
+               IFNULL(SUM(i.number), 0) AS totalNumber,
+               IFNULL(SUM(i.inportprice * i.number), 0) AS totalAmount
+        FROM bus_provider p
+        LEFT JOIN bus_inport i ON p.id = i.providerid AND i.isdelete = 0 AND IFNULL(i.paytype, '') &lt;&gt; '期初'
+        <where>
+            <if test="startDate != null and startDate != ''">
+                AND i.inporttime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d')
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND i.inporttime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY)
+            </if>
+            <if test="year != null and year != ''">
+                <!-- v1.5.1: DATE_FORMAT(i.inporttime,'%Y')=#{year} 会让 idx_inporttime 失效（非 sargable 全表扫描），
+                     改为等价的开闭区间，索引可走 range；month 条件在其结果集上过滤即可 -->
+                AND i.inporttime &gt;= STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d')
+                AND i.inporttime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d'), INTERVAL 1 YEAR)
+            </if>
+            <if test="month != null and month != ''">
+                <choose>
+                    <!-- v1.8.34（审查 P2-11）：year+month 同传时改为精确月区间（sargable，可走 idx_inporttime range）；
+                         仅传 month（跨年语义）无法等价改写，保留 DATE_FORMAT 过滤 -->
+                    <when test="year != null and year != ''">
+                        AND i.inporttime &gt;= STR_TO_DATE(CONCAT(#{year}, '-', #{month}, '-01'), '%Y-%m-%d')
+                        AND i.inporttime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-', #{month}, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
+                    </when>
+                    <otherwise>
+                        AND DATE_FORMAT(i.inporttime, '%m') = #{month}
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        GROUP BY p.id, p.providername, year, month
+        HAVING totalAmount > 0
+        ORDER BY p.id, year, month
+    </select>
+
+    <!-- 按年度月份汇总采购金额（v1.5.9: 排除期初单据 paytype='期初'，期初由 queryOpeningAmount 单独成行） -->
+    <select id="queryMonthlyPurchaseSummary" resultType="java.util.Map">
+        SELECT DATE_FORMAT(inporttime, '%Y') AS year, DATE_FORMAT(inporttime, '%m') AS month,
+               IFNULL(SUM(inportprice * number), 0) AS totalAmount
+        FROM bus_inport
+        WHERE isdelete = 0
+          AND IFNULL(paytype, '') &lt;&gt; '期初'
+        <if test="year != null and year != ''">
+            <!-- v1.5.1: 同上，DATE_FORMAT 包裹索引列改为 sargable 开闭区间 -->
+            AND inporttime &gt;= STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d')
+            AND inporttime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d'), INTERVAL 1 YEAR)
+        </if>
+        GROUP BY DATE_FORMAT(inporttime, '%Y'), DATE_FORMAT(inporttime, '%m')
+        ORDER BY year, month
+    </select>
+
+    <!-- v1.5.9: 期初单据金额合计（paytype='期初'） -->
+    <select id="queryOpeningAmount" resultType="java.math.BigDecimal">
+        SELECT IFNULL(SUM(inportprice * number), 0)
+        FROM bus_inport
+        WHERE isdelete = 0
+          AND paytype = '期初'
+        <if test="year != null and year != ''">
+            AND inporttime &gt;= STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d')
+            AND inporttime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d'), INTERVAL 1 YEAR)
+        </if>
+    </select>
+
+    <!-- v1.8.35（复查 L3）：queryMonthlyInportQty 已删除（无调用方死代码）。 -->
+
+    <!-- ==================== v1.8.33 按月份导入（导入前清空该月份） ==================== -->
+
+    <!-- 空集合保护：months 为空时走 `AND 1 = 0`，避免生成非法 `IN ()`（MyBatis 对空 foreach 不做短路） -->
+    <sql id="monthInClause">
+        <choose>
+            <when test="months != null and months.size() > 0">
+                AND `month` IN
+                <foreach collection="months" item="m" open="(" close=")" separator=",">#{m}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <select id="selectActiveByMonths" resultType="com.sunlee.bus.entity.Inport">
+        SELECT id, goodsid, number
+        FROM bus_inport
+        WHERE isdelete = 0
+        <include refid="monthInClause"/>
+    </select>
+
+    <update id="logicDeleteByMonths">
+        UPDATE bus_inport
+        SET isdelete = 1
+        WHERE isdelete = 0
+        <include refid="monthInClause"/>
+    </update>
+
+</mapper>

@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec mariadb-dump "$@" --host="${DB_HOST:-db}" --port="${DB_PORT:-3306}" --protocol=TCP --default-character-set=utf8mb4

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8">
+    <!-- v1.8.61：补齐站点图标。此前引用 /favicon.ico 但工程无 public/ 目录 → 标签页 404 显示默认图标。
+         svg 为主（现代浏览器），ico 兜底（旧内核与 Windows 快捷方式）。图标与侧栏/登录页品牌标识同源。 -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="alternate icon" href="/favicon.ico" sizes="32x32">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- v1.7.0：入口页禁缓存。
+         背景：静态 chunk 文件名带内容 hash（内容变则文件名变），本可长期缓存；
+         但 index.html 若被浏览器缓存，用户会一直加载**旧 hash 的 chunk**，
+         表现为"界面改了却不生效 / 数据不显示"（本轮实际发生）。
+         chunk 本身有 hash 校验，所以入口禁缓存不会造成资源浪费。 -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>备品备件库存管理系统</title>
+    <!-- v1.8.19：Google Fonts 外链移除，DM Sans 改为本地 @font-face（src/styles/fonts.scss）。
+         背景：外链 woff2 本环境实测 4.2s/2.7s 阻塞渲染，内网/离线现场有完全阻塞风险。 -->
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

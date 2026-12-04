@@ -1,0 +1,48 @@
+# 测试环境配置（@ActiveProfiles("test") 专用）。
+#
+# 目的：把「集成测试需要 DB」这一事实显式化，并通过 TEST_DB_* 环境变量隔离，
+#       避免误连生产库。v1.8.49（批次 5 · T1）起默认连独立测试库 warehouse_test，
+#       与现场库 warehouse 物理隔离 —— 现场库零测试写入。
+#
+#       刷新测试库夹具（从现场库重建，一条管道）：
+#         mysqldump -uroot -p123456 -h127.0.0.1 --single-transaction warehouse \
+#           | mysql -uroot -p123456 -h127.0.0.1 warehouse_test
+#       详见 src/test/resources/sql/README-test-db.md。
+#
+#       需要指向其他测试库时：
+#         export TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD=test TEST_DB_NAME=warehouse_test
+#
+# 注意：AbstractDbTest 的 @BeforeEach 守卫会断言当前 schema 不是生产库名 warehouse，
+#       误连即 FAIL。请勿把 TEST_DB_NAME 设为 warehouse。
+
+spring:
+  datasource:
+    druid:
+      driver-class-name: com.mysql.cj.jdbc.Driver
+      url: jdbc:mysql://${TEST_DB_HOST:127.0.0.1}:${TEST_DB_PORT:3306}/${TEST_DB_NAME:warehouse_test}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia%2FShanghai&useSSL=false&rewriteBatchedStatements=true
+      username: ${TEST_DB_USER:root}
+      password: ${TEST_DB_PASSWORD:123456}
+      max-active: 5
+      min-idle: 1
+      initial-size: 1
+      # 测试环境禁用连接泄漏告警与监控，避免干扰断言输出
+      filters: slf4j
+      remove-abandoned: false
+
+# T4（批次 5）：测试/CI 环境开启 RBAC 覆盖率硬门禁 ——
+# RbacCoverageRunner 启动期发现任何未纳入 RBAC 映射的路径即抛 IllegalStateException，
+# 把「越权类缺陷」挡在合并前。
+# v1.8.51 / ERR-01 起生产 application.yml 同样置 true（此前生产默认 false、无兜底）。
+rbac:
+  coverage:
+    fail-on-uncovered: true
+
+# v1.8.51 / OBS-01：关闭「应用启动时补生成月末快照」。
+# @EventListener(ApplicationReadyEvent) 在 @SpringBootTest 启动也会触发并真的写一行
+# 快照，污染测试基线；生产 application.yml 未配置此项，取默认 true，行为不变。
+warehouse:
+  snapshot:
+    backfill-on-startup: false
+
+server:
+  port: 0

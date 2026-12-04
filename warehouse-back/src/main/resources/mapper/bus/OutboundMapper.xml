@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sunlee.bus.mapper.OutboundMapper">
+
+    <select id="querySalesAnalysis" resultType="java.util.Map">
+        <choose>
+            <when test="type == 'today' or type == 'yesterday'">
+                SELECT HOUR(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY HOUR(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'week'">
+                SELECT DAYOFWEEK(salestime) - 1 AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAYOFWEEK(salestime) - 1
+                ORDER BY label
+            </when>
+            <when test="type == 'month'">
+                SELECT DAY(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAY(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'custom'">
+                SELECT DATE_FORMAT(salestime, '%Y%m%d') AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DATE(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'quarter' or type == 'year'">
+                SELECT MONTH(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY MONTH(salestime)
+                ORDER BY label
+            </when>
+            <otherwise>
+                SELECT DAY(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAY(salestime)
+                ORDER BY label
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="querySalesGoodsAnalysis" resultType="java.util.Map">
+        SELECT g.goodsname AS goodsname,
+               IFNULL(SUM(s.number), 0) AS totalNumber,
+               IFNULL(SUM(s.saleprice * s.number), 0) / GREATEST(IFNULL(SUM(s.number), 0), 1) AS price,
+               IFNULL(SUM(s.saleprice * s.number), 0) AS totalAmount,
+               COUNT(*) OVER() AS totalCount
+        FROM bus_sales s
+        LEFT JOIN bus_goods g ON s.goodsid = g.id
+        <where>
+            <if test="startDate != null and startDate != ''">
+                AND s.salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d')
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND s.salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY)
+            </if>
+            AND s.isdelete = 0
+        </where>
+        GROUP BY s.goodsid
+        ORDER BY totalAmount DESC
+        <!-- v1.8.37（复查 L6）：加 LIMIT 截断，只返回金额 Top N 商品；总数由 COUNT(*) OVER() 携带 -->
+        <!-- v1.8.53 候选 / D-05：同 InportMapper，limit 漏传时给字面量缺省 500。 -->
+        <choose>
+            <when test="limit != null and limit &gt; 0">
+                LIMIT #{limit}
+            </when>
+            <otherwise>
+                LIMIT 500
+            </otherwise>
+        </choose>
+    </select>
+
+    <select id="querySalesRevenueAnalysis" resultType="java.util.Map">
+        <choose>
+            <when test="type == 'today' or type == 'yesterday'">
+                SELECT HOUR(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY HOUR(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'week'">
+                SELECT DAYOFWEEK(salestime) - 1 AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAYOFWEEK(salestime) - 1
+                ORDER BY label
+            </when>
+            <when test="type == 'month'">
+                SELECT DAY(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAY(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'custom'">
+                SELECT DATE_FORMAT(salestime, '%Y%m%d') AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DATE(salestime)
+                ORDER BY label
+            </when>
+            <when test="type == 'quarter' or type == 'year'">
+                SELECT MONTH(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY MONTH(salestime)
+                ORDER BY label
+            </when>
+            <otherwise>
+                SELECT DAY(salestime) AS label, IFNULL(SUM(saleprice * number), 0) AS total
+                FROM bus_sales
+                WHERE salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d') AND salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY) AND isdelete = 0
+                GROUP BY DAY(salestime)
+                ORDER BY label
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 按部门汇总出库金额和数量（含年度/月度维度） -->
+    <select id="queryDeptSalesSummary" resultType="java.util.Map">
+        SELECT c.id AS deptId, c.customername AS deptName,
+               DATE_FORMAT(s.salestime, '%Y') AS year,
+               DATE_FORMAT(s.salestime, '%m') AS month,
+               IFNULL(COUNT(DISTINCT s.id), 0) AS orderCount,
+               IFNULL(SUM(s.number), 0) AS totalNumber,
+               IFNULL(SUM(s.saleprice * s.number), 0) AS totalAmount
+        FROM bus_customer c
+        LEFT JOIN bus_sales s ON c.id = s.customerid AND s.isdelete = 0
+        <where>
+            <if test="startDate != null and startDate != ''">
+                AND s.salestime &gt;= STR_TO_DATE(#{startDate}, '%Y-%m-%d')
+            </if>
+            <if test="endDate != null and endDate != ''">
+                AND s.salestime &lt; DATE_ADD(STR_TO_DATE(#{endDate}, '%Y-%m-%d'), INTERVAL 1 DAY)
+            </if>
+            <if test="year != null and year != ''">
+                <!-- v1.5.1: DATE_FORMAT(s.salestime,'%Y')=#{year} 会让 idx_salestime 失效（非 sargable 全表扫描），
+                     改为等价的开闭区间，索引可走 range；month 条件在其结果集上过滤即可 -->
+                AND s.salestime &gt;= STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d')
+                AND s.salestime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d'), INTERVAL 1 YEAR)
+            </if>
+            <if test="month != null and month != ''">
+                <choose>
+                    <!-- v1.8.34（审查 P2-11）：year+month 同传时改为精确月区间（sargable，可走 idx_salestime range）；
+                         仅传 month（跨年语义）无法等价改写，保留 DATE_FORMAT 过滤 -->
+                    <when test="year != null and year != ''">
+                        AND s.salestime &gt;= STR_TO_DATE(CONCAT(#{year}, '-', #{month}, '-01'), '%Y-%m-%d')
+                        AND s.salestime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-', #{month}, '-01'), '%Y-%m-%d'), INTERVAL 1 MONTH)
+                    </when>
+                    <otherwise>
+                        AND DATE_FORMAT(s.salestime, '%m') = #{month}
+                    </otherwise>
+                </choose>
+            </if>
+        </where>
+        GROUP BY c.id, c.customername, year, month
+        HAVING totalAmount > 0
+        ORDER BY c.id, year, month
+    </select>
+
+    <!-- 按年度月份汇总出库金额 -->
+    <select id="queryMonthlySalesSummary" resultType="java.util.Map">
+        SELECT DATE_FORMAT(salestime, '%Y') AS year, DATE_FORMAT(salestime, '%m') AS month,
+               IFNULL(SUM(saleprice * number), 0) AS totalAmount
+        FROM bus_sales
+        WHERE isdelete = 0
+        <if test="year != null and year != ''">
+            <!-- v1.5.1: 同上，DATE_FORMAT 包裹索引列改为 sargable 开闭区间 -->
+            AND salestime &gt;= STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d')
+            AND salestime &lt; DATE_ADD(STR_TO_DATE(CONCAT(#{year}, '-01-01'), '%Y-%m-%d'), INTERVAL 1 YEAR)
+        </if>
+        GROUP BY DATE_FORMAT(salestime, '%Y'), DATE_FORMAT(salestime, '%m')
+        ORDER BY year, month
+    </select>
+
+    <!-- v1.8.35（复查 L3）：queryMonthlySalesQty 已删除（无调用方死代码）。 -->
+
+    <!-- ==================== v1.8.33 按月份导入（导入前清空该月份） ==================== -->
+
+    <!-- 空集合保护：months 为空时走 `AND 1 = 0`，避免生成非法 `IN ()` -->
+    <sql id="monthInClause">
+        <choose>
+            <when test="months != null and months.size() > 0">
+                AND `month` IN
+                <foreach collection="months" item="m" open="(" close=")" separator=",">#{m}</foreach>
+            </when>
+            <otherwise>
+                AND 1 = 0
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- deptid 必须一并取出：冲销时要按单据各自的 deptid 分组回加（v1.8.31 C-01），
+         统一走中心仓会让"原单指定仓位扣减"的货被加回中心仓，部门结存永久少记 -->
+    <select id="selectActiveByMonths" resultType="com.sunlee.bus.entity.Outbound">
+        SELECT id, goodsid, number, deptid
+        FROM bus_sales
+        WHERE isdelete = 0
+        <include refid="monthInClause"/>
+    </select>
+
+    <update id="logicDeleteByMonths">
+        UPDATE bus_sales
+        SET isdelete = 1
+        WHERE isdelete = 0
+        <include refid="monthInClause"/>
+    </update>
+
+</mapper>

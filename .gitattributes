@@ -1,0 +1,16 @@
+  
+*.html linguist-language=Java 
+*.js linguist-language=Java 
+*.xml linguist-language=Java
+*.css linguist-language=Java
+
+# v1.8.64：显式换行符策略，防止 clone 后脚本因 CRLF/LF 漂移失效
+# （start.bat 在 v1.8.62 就踩过 CRLF + GBK 的坑，必须保持 CRLF）
+* text=auto eol=lf
+*.bat text eol=crlf
+*.sh text eol=lf
+# 这两个 .exe 实为 Linux shell 垫片（NAS Docker 内 chmod +x 后执行），必须是 LF
+deploy/nas-docker/app/mariadb/bin/mariadb.exe text eol=lf
+deploy/nas-docker/app/mariadb/bin/mariadb-dump.exe text eol=lf
+# GBK 编码的批处理不做文本转换，避免仓库往返损坏中文
+*.bat -diff

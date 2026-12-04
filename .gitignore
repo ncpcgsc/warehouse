@@ -1,0 +1,62 @@
+HELP.md
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**
+!**/src/test/**
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+
+### VS Code ###
+.vscode/
+
+### MCP ###
+.mcp.json
+
+### v1.8.64 / 版本控制初始化：构建产物与本地状态 ###
+warehouse-front/node_modules/
+warehouse-front/dist/
+# 前端产物是构建物（由 warehouse-front/dist 同步而来），不入库；
+# 放在最后一条，覆盖 Spring 模板里的 !**/src/main/** 反向规则。
+warehouse-back/src/main/resources/static/
+warehouse-back/target/
+*.zip
+*.jar
+*.bak
+*.orig
+*.log
+*.pyc
+__pycache__/
+# 一次性排查/拦截/验收脚本与历史备份（保留在工作区，不进版本库）
+_*/
+_*
+tools/legacy/
+e2e_*.cjs
+verify_*.png
+verify_*.json
+# 本地运行态数据（现场库由独立备份流程管理）
+upload/
+backup/
+dist-package/
+warehouse_import_2026.sql
+warehouse_cj.txt

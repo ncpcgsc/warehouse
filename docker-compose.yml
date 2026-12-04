@@ -1,0 +1,45 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: warehouse-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_DATABASE: warehouse
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./mysql/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./warehouse-back
+    container_name: warehouse-backend
+    ports:
+      - "8081:8081"
+    environment:
+      # Dockerfile 内已按 DB_HOST/DB_PORT/DB_USER/DB_PASSWORD 拼装连接串，
+      # 此处仅需指定主机名与口令；端口对齐 application.yml 的 server.port=8081
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: "123456"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  frontend:
+    build: ./warehouse-front
+    container_name: warehouse-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql-data:

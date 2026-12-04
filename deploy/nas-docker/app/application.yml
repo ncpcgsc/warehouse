@@ -1,0 +1,23 @@
+# =====================================================================
+# 生产环境外部覆盖配置
+# 优先级高于 warehouse.jar 内置的 application.yml（Spring Boot 自动加载
+# 工作目录下的 application.yml 并覆盖内置同名属性）。
+# 用途：提速（关闭SQL控制台日志）+ 稳定（Druid初始连接）+ 安全（关闭监控页）。
+# 回退方式：删除本文件即恢复 jar 内默认行为。
+# =====================================================================
+
+mybatis-plus:
+  configuration:
+    # 关闭 MyBatis SQL 控制台日志：内置配置用的是 StdOutImpl，
+    # 生产环境每条 SQL 都打印到 stdout，既拖慢又刷屏。改为不记录。
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+spring:
+  datasource:
+    druid:
+      # 启动时即建立 5 个连接，避免首批请求排队等连接（内置 initial-size=1）
+      initial-size: 5
+      min-idle: 3
+      # 关闭 Druid 监控页(/druid)，内置用 root/123456 暴露，存在安全风险
+      stat-view-servlet:
+        enabled: false

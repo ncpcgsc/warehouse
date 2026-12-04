@@ -1,0 +1,10 @@
+data/
+backups/
+initdb/
+scripts/
+*.log
+.env
+README.md
+SHA256SUMS
+.gitignore
+*.bak

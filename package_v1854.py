@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""v1.8.54 独立安装包打包：三专题候选 + A-01 第二批 7 个 bus 模块查询条件下沉合并发布。
+
+本轮差异（零 SQL 迁移、零前端改动、零新权限码；存量库停服换 jar）：
+  三专题：C-04 快照命名锁释放改走事务 afterCommit（提交/回滚/无事务三路，并发窗口实测关闭）；
+    A-01 第一批 Category/Customer/Provider 查询条件下沉 Service；
+    SnapshotRestoreService.restoreInternal 拆分，异常文案/返回体/清理顺序逐字不变。
+  A-01 第二批：Goods/Inport/Outport/Outbound/OutboundReturn/OperationLog/InventorySnapshot
+    七个 bus 模块分页查询条件下沉 Service；新增 InventorySnapshotVo；导出端点条件与闸门保持原样。
+
+★ 已消除的残留：v1.8.53 登记为「部分修复」的 C-04 RELEASE_LOCK 早于 COMMIT 窗口，本版改为
+  afterCommit 释放并实测关闭；Q-02 原「LEFT() 丢索引」立论经 EXPLAIN 否证，仍按防御性改写登记。
+
+打包纪律（红线 40/55/57）：单遍 'w' 写完；产物已存在先清理或 --out 换路径；
+版本字面量无 v 前缀、逐条 grep 锚点校验；种子危险语句与 dist-package md5 双闸门保留。
+"""
+import os
+import sys
+import zipfile
+
+ROOT = r'C:/Users/Administrator/WorkBuddy/2026-05-28-08-49-34/warehouse'
+FIXED_JAR = os.path.join(ROOT, 'warehouse-back/target/warehouse-1.8.54.jar')
+OUT = os.path.join(ROOT, 'warehouse-v1.8.54-install.zip')
+# 可选：--out <path> 覆盖输出路径（默认仍落在仓库根目录）。
+if '--out' in sys.argv:
+    OUT = sys.argv[sys.argv.index('--out') + 1]
+# 产物已存在（红线 57）：默认拒绝打包，提示先清理或换路径。
+if os.path.exists(OUT):
+    raise SystemExit(f'[ABORT] 产物已存在: {OUT}\n请先清理旧产物（红线 55/57），或用 --out 换新路径。')
+
+ENTRIES = [
+    'jre', 'mariadb', 'warehouse.jar', 'warehouse.sql', 'mysql',
+    'setup.bat', 'start.bat', 'stop.bat', 'update.bat', 'backup.bat', 'backup-on-exit.bat',
+    'install_backup_task.bat', 'build.bat', 'upload', '安装说明.md',
+]
+
+EXCLUDE_DIR_NAMES = {'target', '.idea', '.vscode', '__pycache__', 'node_modules', '.workbuddy',
+                     'dist-package', 'jar-extract', 'warehouse-front'}
+EXCLUDE_FILE_NAMES = {
+    # 历史打包脚本（逐版本，含本轮）
+    'package_v112.py', 'package_v113.py', 'package_v114.py', 'package_v115.py', 'package_v116.py',
+    'package_v117.py', 'package_v118.py', 'package_v119.py', 'package_v120.py',
+    'package_v130.py', 'package_v131.py', 'package_v132.py', 'package_v133.py', 'package_v134.py',
+    'package_v135.py', 'package_v136.py', 'package_v137.py', 'package_v138.py', 'package_v139.py',
+    'package_v140.py', 'package_v141.py', 'package_v142.py', 'package_v143.py', 'package_v144.py',
+    'package_v145.py', 'package_v146.py', 'package_v147.py', 'package_v148.py', 'package_v149.py',
+    'package_v150.py', 'package_v151.py', 'package_v152.py', 'package_v153.py',
+    'package_v170.py', 'package_v175.py', 'package_v180.py', 'package_v181.py', 'package_v182.py',
+    'package_v183.py', 'package_v184.py', 'package_v186.py', 'package_v187.py', 'package_v188.py',
+    'package_v1811.py', 'package_v1812.py', 'package_v1813.py', 'package_v1814.py',
+    'package_v1815.py', 'package_v1816.py', 'package_v1817.py', 'package_v1818.py',
+    'package_v1819.py', 'package_v1820.py', 'package_v1821.py', 'package_v1822.py',
+    'package_v1824.py', 'package_v1825.py', 'package_v1826.py', 'package_v1827.py',
+    'package_v1828.py', 'package_v1829.py', 'package_v1830.py', 'package_v1833.py', 'package_v1834.py',
+    'package_v1835.py', 'package_v1842.py', 'package_v1843.py', 'package_v1845.py', 'package_v1846.py',
+    'package_v1847.py', 'package_v1848.py', 'package_v1849.py', 'package_v1850.py',
+    'package_v1851.py', 'verify_zip_v1851.py', 'build_v1851.log', 'deploy_v1851.log',
+    '_release_v1851', '_p0_v1851.log',
+    # v1.8.53 本轮脚本与产物（留仓库追溯，不进交付包）
+    'package_v1853.py', 'verify_zip_v1853.py', 'run_v1853_verify.py',
+    'probe_actuator_v1853.py', 'verify_zip_v1853_out.log',
+    '_verify1853.log', '_verify1853_p0.log', '_probe_actuator.log',
+    '_build1853.log', '_build1853b.log', '_build1853c.log', '_release_v1853',
+    '_t1.log', '_t2.log', '_t3.log', '_c.log', '_tc.log', '_dl.log',
+    'package_v1851.py', 'verify_zip_v1851.py',
+    'package_v1832.py', 'package_v1831.py',
+    'warehouse.sql.old_v1833_seed',
+    'qa_v1822_p1_fixes.py', 'qa_v1822_intercept_p11.py', 'verify_zip_v1822.py',
+    # v1.8.23 本轮 QA 脚本（留仓库追溯，不进交付包）
+    'qa_v1823_excel_backup_import.py', 'verify_zip_v1823.py',
+    # v1.8.24 本轮脚本（留仓库追溯，不进交付包）
+    'qa_v1824_data_purge.py', 'keepalive_v1824.py',
+    # v1.8.25 本轮脚本（留仓库追溯，不进交付包）
+    'qa_v1825_import_error_clarity.py', 'diag_import_src.py', 'qa_v1825_out.log',
+    'qa_p0_out.log', 'build_v1825.log', 'verify_zip_v1824.py', 'verify_zip_v1825.py',
+    'verify_zip_v1825_out.log',
+    # v1.8.26 本轮脚本（留仓库追溯，不进交付包）
+    'qa_v1826_restore_from_snapshot.py', 'verify_zip_v1826.py', 'verify_zip_v1826_out.log',
+    'qa_v1826_out.log', 'build_v1826.log', 'deploy_v1826.log', 'restore_fixture.sql',
+    # v1.8.27 本轮脚本（留仓库追溯，不进交付包）
+    'qa_v1827_date_index.py', 'qa_v1827_out.log', 'build_v1827.log', 'deploy_v1827.log',
+    'verify_zip_v1827.py', 'verify_zip_v1827_out.log', 'e2e_v1827_date_index.cjs',
+    'e2e_v1827_route_sweep.cjs', '_e2e_v1827.json', '_e2e_v1827_routes.json',
+    '_route_sweep.log', 'qa_v1827_purge_out.log',
+    '_probe6.cjs', '_probe_loginfo.cjs', 'qa_p0_out.log',
+    'v1827-1-日期索引页.png', 'v1827-2-二级页-日期文件.png',
+    # v1.8.28 本轮脚本与产物（留仓库追溯，不进交付包）
+    'qa_v1828_snapshot_tidy.py', '_qa_v1828.json', '_qa_v1828_out.log',
+    'e2e_v1828_snapshot_tidy.cjs', '_e2e_v1828.json',
+    'verify_zip_v1828.py', 'verify_zip_v1828_out.log', 'build_v1828.log', 'deploy_v1828.log',
+    '_regress_v1827.log', '_route_sweep_v1828.log', '_p0_v1828.log',
+    'v1828-1-二级页整理操作条.png', 'v1828-2-删除确认弹窗.png',
+    '_dumpv1828.err', '_dumpsafe.err',
+    'archive_sql_backups.py',
+    # v1.8.29 本轮脚本与产物（留仓库追溯，不进交付包）
+    'verify_zip_v1829.py', 'verify_zip_v1829_out.log', 'build_v1829.log', 'deploy_v1829.log',
+    '_p0_v1829.log', 'qa_v1829_out.log', 'build_v1829_pkg.log',
+    # v1.8.30 本轮脚本与产物（留仓库追溯，不进交付包）
+    'verify_zip_v1830.py', 'verify_zip_v1830_out.log', 'build_v1830.log', 'deploy_v1830.log',
+    '_p0_v1830.log', 'build_v1830_pkg.log', 'qa_v1830_out.log',
+    # v1.8.33 本轮脚本与产物（留仓库追溯，不进交付包）
+    'verify_zip_v1833.py', 'verify_zip_v1834.py', 'qa_v1834_deploy.py', 'verify_zip_v1835.py', 'qa_v1835_deploy.py', 'verify_zip_v1833_out.log', 'build_v1833.log', 'deploy_v1833.log',
+    '_p0_v1833.log', 'build_v1833_pkg.log', 'qa_v1833_out.log',
+    # v1.8.32 本轮脚本与产物（留仓库追溯，不进交付包）
+    'verify_zip_v1832.py', 'verify_zip_v1832_out.log', 'build_v1832.log', 'deploy_v1832.log',
+    '_p0_v1832.log', 'build_v1832_pkg.log', 'qa_v1832_out.log',
+    'verify_zip_v1831.py', 'verify_zip_v1831_out.log',
+    'package_new.py', 'keepalive_v1821.py', 'qa_v1821_monthend_snapshot.py', 'verify_zip_v1821.py', 'e2e_v1821_monthend.js',
+    'verify_zip_v181.py', 'verify_zip_v182.py', 'verify_zip_v183.py', 'verify_zip_v184.py',
+    'verify_zip_v186.py', 'verify_zip_v187.py', 'verify_zip_v188.py', 'verify_zip_v189.py',
+    'verify_zip_v1810.py', 'verify_zip_v1811.py', 'verify_zip_v1812.py', 'verify_zip_v1813.py',
+    'verify_zip_v1814.py', 'verify_zip_v1815.py', 'verify_zip_v1816.py', 'verify_zip_v1817.py',
+    'verify_zip_v1818.py', 'verify_zip_v1819.py', 'verify_zip_v1820.py',
+    'run_v181_deploy.py', 'run_v181_keepalive.py', 'run_v182_verify.py', 'run_v183_verify.py',
+    'run_v184_verify.py', 'run_v186_verify.py', 'run_v187_verify.py', 'run_v187_full.py',
+    'run_v188_verify.py', 'run_v189_verify.py', 'run_v1810_verify.py', 'run_v1811_verify.py',
+    'run_v1812_verify.py', 'run_v1813_verify.py', 'run_v1814_verify.py', 'run_v1815_verify.py',
+    'run_v1816_verify.py', 'run_v1817_verify.py', 'run_v1818_verify.py', 'run_v1819_verify.py',
+    'keepalive_v1812.py', 'keepalive_v1820.py', 'coldstart_measure.py', 'update_install_doc_v170.py',
+    # v1.8.20 本轮 QA 脚本（留仓库追溯，不进交付包）
+    'qa_v1820_masterdata.py', 'qa_v1820_flows.py', 'qa_v1820_reports.py',
+    'qa_v1820_modules.py', 'qa_v1820_fix_verify.py', 'qa_v1820_p3_verify.py',
+    '_tmp_unwind.py',
+    # 开发期临时 jar / 日志
+    'warehouse-new.jar', 'warehouse-new2.jar', 'warehouse-new3.jar', 'warehouse-new4.jar',
+    'warehouse-v2.jar', 'warehouse-v3.jar', 'warehouse-debug.jar', 'warehouse-import.jar',
+    'warehouse-optimized.jar',
+    'nul', 'backend-app.log', 'backend-app.err', 'backend-app2.log', 'backend-app3.log',
+    'mariadb.log', 'verify_log.txt', 'build_compile.log', 'build_v143.log',
+    'mvn_v149_test.log', 'mvn_v149_package.log',
+    'v152-app.log', 'v152-db.log', 'v152-migrate.log', 'v151-app.log', 'v151-db.log',
+    'v151-migrate.log', 'v161-app.log', 'v161-db.log',
+    # 验证/基准脚本与产物（开发过程，不进交付包）
+    'full_test.py', 'bench_insert_v149.py', 'check_leftover_v149.py', 'extract_api_v149.py',
+    'probe_v149.py', 'scan_v149.py', 'scan_n1_v149.py', 'perf_v149.py', 'test_v149_matrix.py',
+    'run_v149_suite.py', 'verify_consistency_v149.py', 'verify_v151_fixes.py',
+    'run_v151_suite.py', 'verify_v152_fixes.py', 'verify_v153_fixes.py', 'run_v152_suite.py',
+    'verify_compare_2026.py', 'verify_monthly_compare.py', 'import_xlsx_2026.py',
+    'extract_goods_location_2026.py', 'verify_goods_id_mapping.py',
+    'verify_v182_monthly_inout.py', 'monthly_take_data_check.py',
+    # v1.8.4 侦察/校验脚本
+    'recon_v184.sql', 'schema_diff.py', 'fix_seed.py', 'check_seed_consistency.py',
+    'd1_sql_dryrun.sh', 'seed_fixed.sql', 'seed_clean.sql',
+    'api_v149.txt', 'scan_v149_report.txt', 'perf_baseline_v149.txt', 'perf_after_v149.txt',
+    'perf_after_v149_run2.txt', 'bench_insert_v149.txt', 'probe_v149_report.txt',
+    'test_v149_report.txt', 'warehouse_cj.txt',
+    # 历史 QA 脚本
+    'qa_r3_masterdata.py', 'qa_r3_flows.py', 'qa_r3_reports.py',
+    'qa_r4_v186_redline.py', 'qa_r4_v186_inventory_snapshot.py', 'qa_r4_full_regression.py',
+    'qa_p0_wms.py', 'qa_v189_inport_batch.py', 'qa_v1810_outbound_batch.py',
+    # 现场数据导入产物（属客户业务数据，不进安装包）
+    'import_report_2026.txt', 'compare_report_2026.txt', 'compare_monthly_2026.txt',
+    'warehouse_import_2026.sql', 'warehouse.sql.seed-20260903.bak',
+    'warehouse.sql.v153-decimal-bak.sql', 'warehouse.sql.pre-v184.bak',
+    '出入库管理系统2026 .xlsx',
+    '导入数据对比报告-2026.html', '数据导入报告-20261001.html',
+    '数量小数化改造报告-v1.5.4.html', '数量小数化改造报告-v1.5.5.html',
+    '数量小数化改造报告-v1.5.6.html', '金额精度调整报告-v1.5.7.html',
+    '金额精度调整报告-v1.5.8.html', '金额精度调整报告-v1.6.0.html',
+    '月度汇总台账口径改造报告-v1.5.9.html', '月度盘存功能交付报告-v1.6.1.html',
+    'FIFO批次出库实施交付报告-v1.7.0.html', '出库FIFO批次拆分改造方案.html',
+    '调拨与盘点管理设计指南.html', '项目功能图示-v1.4.9.html', '系统繁忙根因诊断报告-20260902.html',
+    '功能交付报告-v1.1.7.html', '功能交付报告-v1.4.1.html',
+    '代码优化建议报告.html', '代码安全审查报告.html', '代码安全审查报告-v1.3.4.html',
+    '测试报告.html', '代码评审与优化及备份恢复说明.md',
+    '库存账本核心链路深度审查报告-v1.8.30.html',
+    # 历史 jar 备份
+    'warehouse.jar.v1.5.0.bak', 'warehouse.jar.v1.5.1.bak', 'warehouse.jar.v1.5.2.bak',
+    'warehouse.jar.v1.5.3.bak', 'warehouse.jar.v1.5.9.bak', 'warehouse.jar.v1.6.0.bak',
+    'warehouse.jar.v1.6.1.bak', 'warehouse.jar.v132.bak', 'warehouse.jar.v133.bak',
+    'warehouse.jar.v134.bak', 'warehouse.jar.v135.bak', 'warehouse.jar.v136.bak',
+    'warehouse.jar.v147.bak', 'warehouse.jar.v148.bak', 'warehouse.jar.v181.bak',
+    'warehouse.jar.v1.8.2.bak', 'warehouse.jar.v1.8.3.bak',
+    'warehouse.jar.v1.8.4.bak', 'warehouse.jar.v1.8.5.bak', 'warehouse.jar.v1.8.6.bak',
+    'warehouse_v184_pre_r3qa.jar', 'warehouse_v185_pre_v186.jar',
+    '_backup_before_idx_fix',
+    # 界面验证截图
+    'verify_dashboard.png', 'verify_dept.png', 'verify_inport-analysis.png',
+    'verify_inventory-report.png', 'verify_monthly-summary.png', 'verify_profit-analysis.png',
+    'verify_purchase-summary.png', 'verify_stockout-summary.png', 'verify_unified-query.png',
+    # 打包过程的探针文件
+    'db_probe.txt', 'jar_list.txt', 'jar_md5.txt', 'launch.log', 'proc.txt',
+    'probe1.txt', 'probe2.txt', 'dir_list.txt',
+    'app-8081.log', 'backend-patched.log', 'mariadb-8081.log', 'mariadb.log',
+    # v1.8.53 发布脚本与日志（留仓库追溯，不进交付包）
+    '_v1853_release_verify.py', '_update_install_doc_v1853.py', '_verify1853.log',
+    '_v1853_db.log', '_gen_release_v1853.py', 'v1.8.53发布报告.html',
+    '_batch1853_qa.log',
+    # v1.8.54 本轮脚本与产物（留仓库追溯，不进交付包）
+    'package_v1854.py', 'verify_zip_v1854.py', '_v1854_release_verify.py',
+    '_update_install_doc_v1854.py', '_gen_release_v1854.py', '_build1854.log',
+    '_verify1854.log', '_verify1854_zip.log', 'v1.8.54发布报告.html',
+    # 三专题候选脚本与报告（发布证据留仓库，不进交付包）
+    '_v1853_residual_intercept.py', '_gen_residual_v1853.py', '_residual_full_test.log',
+    '_residual_intercept_summary.log', '_c04_race_probe.py', '_c04_race_probe.log',
+    '三专题残留修复验证报告-v1.8.53候选.html',
+    # A-01 第二批候选脚本与报告（发布证据留仓库，不进交付包）
+    '_a01_batch2_intercept.py', '_a01_batch2_onsite_check.py', '_gen_a01_batch2_report.py',
+    '_a01_batch2_full_test.log', '_a01_batch2_full_test_after.log',
+    '_a01_batch2_intercept_summary.log', '_a01_batch2_intercept_baseline.log',
+    '_a01_batch2_intercept_after.log', '_a01_batch2_onsite_check.log',
+    'A01第二批查询条件下沉验证报告-v1.8.53候选.html',
+}
+
+
+def should_skip(rel_path, parts):
+    # mariadb/data 必须排除：确保 setup.bat 在新机器上初始化全新库，而不是带出旧数据
+    if rel_path == 'mariadb/data' or rel_path.startswith('mariadb/data/'):
+        return True
+    for p in parts:
+        if p in EXCLUDE_DIR_NAMES:
+            return True
+    if os.path.basename(rel_path) in EXCLUDE_FILE_NAMES:
+        return True
+    return False
+
+
+if not os.path.exists(FIXED_JAR):
+    raise SystemExit(f'[ERROR] 1.8.54 jar 不存在: {FIXED_JAR}')
+
+# 打包前先对种子做「危险语句」硬校验（红线：DROP/CREATE DATABASE 会删库，宁可阻断打包）
+SEED = os.path.join(ROOT, 'warehouse.sql')
+with open(SEED, 'rb') as f:
+    seed_txt = f.read().decode('utf-8', 'ignore')
+for bad in ('DROP DATABASE', 'CREATE DATABASE', 'USE `warehouse`'):
+    if bad in seed_txt:
+        raise SystemExit(f'[ABORT] warehouse.sql 含危险语句「{bad}」—— 会强制切库/删库，拒绝打包')
+first_line = seed_txt.splitlines()[0] if seed_txt.splitlines() else ''
+if first_line.startswith('WARNING'):
+    raise SystemExit('[ABORT] warehouse.sql 首行是客户端 WARNING 文本而非 SQL，拒绝打包')
+
+# 校验 dist-package 关键文件已同步（防脚本误用旧 dist 打包）
+DIST_JAR = os.path.join(ROOT, 'dist-package/warehouse.jar')
+if os.path.exists(DIST_JAR):
+    import hashlib
+    src_md5 = hashlib.md5(open(FIXED_JAR, 'rb').read()).hexdigest()
+    dist_md5 = hashlib.md5(open(DIST_JAR, 'rb').read()).hexdigest()
+    if src_md5 != dist_md5:
+        raise SystemExit(f'[ABORT] dist-package/warehouse.jar 与构建产物 md5 不一致\n'
+                         f'  src:   {src_md5}\n'
+                         f'  dist:  {dist_md5}\n'
+                         f'请先执行：cp warehouse-back/target/warehouse-1.8.54.jar dist-package/warehouse.jar')
+
+count = 0
+with zipfile.ZipFile(OUT, 'w', zipfile.ZIP_DEFLATED) as zf:
+    for entry in ENTRIES:
+        if entry == 'warehouse.jar':
+            zf.write(FIXED_JAR, 'warehouse.jar')
+            count += 1
+            print(f'+ file warehouse.jar (1.8.54, {os.path.getsize(FIXED_JAR)} bytes)')
+            continue
+        src = os.path.join(ROOT, entry)
+        if not os.path.exists(src):
+            print(f'SKIP missing: {entry}')
+            continue
+        if os.path.isfile(src):
+            zf.write(src, entry)
+            count += 1
+            print(f'+ file {entry}')
+            continue
+        for dp, dn, fn in os.walk(src):
+            rel_dp = os.path.relpath(dp, ROOT).replace(os.sep, '/')
+            parts = rel_dp.split('/')
+            if should_skip(rel_dp, parts):
+                dn[:] = []
+                continue
+            for f in fn:
+                full = os.path.join(dp, f)
+                rel = rel_dp + '/' + f
+                if should_skip(rel, parts + [f]):
+                    continue
+                zf.write(full, rel)
+                count += 1
+        if os.path.isdir(src):
+            try:
+                zf.getinfo(entry + '/')
+            except KeyError:
+                zi = zipfile.ZipInfo(entry + '/')
+                zi.external_attr = 0o755 << 16
+                zf.writestr(zi, '')
+                count += 1
+    # upload/.gitkeep：占位文件，保证空目录解压后仍存在（必须在同一 'w' 会话内写入）
+    if 'upload/.gitkeep' not in zf.namelist():
+        zi = zipfile.ZipInfo('upload/.gitkeep')
+        zi.external_attr = 0o644 << 16
+        zf.writestr(zi, '')
+        count += 1
+
+
+size_mb = os.path.getsize(OUT) / 1024 / 1024
+print(f'\nOK 1.8.54 安装包已生成: {OUT}')
+print(f'   条目数: {count}, 大小: {size_mb:.1f} MB')

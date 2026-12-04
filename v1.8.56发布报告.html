@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>v1.8.56 正式发布报告</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;max-width:960px;margin:32px auto;color:#222;line-height:1.7;padding:0 20px}
+h1{font-size:24px;border-bottom:3px solid #2c5aa0;padding-bottom:10px}
+h2{font-size:18px;margin-top:28px;color:#2c5aa0}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{border:1px solid #ccc;padding:8px 10px;text-align:left;font-size:14px}
+th{background:#eef3fa}
+code{background:#f4f4f4;padding:1px 5px;border-radius:3px}
+.pass{color:#1a7f37;font-weight:bold}.warn{color:#b26a00}
+</style></head><body>
+<h1>备品备件库存管理系统 v1.8.56 — 正式发布报告</h1>
+<p>发布日期：2026-12-01 · 基线：v1.8.55（jar md5 <code>911175b0bc677fb817b90b72eae38b90</code>）</p>
+<p>主题：<b>期初建账 paytype 口径修复</b>——修复期初金额被误计入 2026-01、报表期初行显示为 0 的问题。</p>
+
+<h2>一、变更内容</h2>
+<table><tr><th>项</th><th>说明</th></tr>
+<tr><td>代码</td><td><code>PayTypeConst</code> 新增 <code>OPENING="期初"</code>；<code>InportServiceImpl.saveInternal()</code> 期初分支同步置 paytype；<code>updateById()</code> 增加期初守卫；新增 4 条回归单测。</td></tr>
+<tr><td>数据</td><td>现场库 2122 条期初单 paytype 由 NULL 补为「期初」。Σ入库数量、Σ库存数量、流水均未变。</td></tr>
+<tr><td>Schema</td><td>无变更；无需执行 SQL 迁移。</td></tr>
+<tr><td>权限码/前端</td><td>无变更。</td></tr>
+</table>
+
+<h2>二、发布物</h2>
+<table><tr><th>项目</th><th>值</th></tr>
+<tr><td>新 jar</td><td><code>warehouse-1.8.56.jar</code> · 73,136,405 B · md5 <code>3495b036710dbded0f02e9febd62816a</code></td></tr>
+<tr><td>现场 jar</td><td><code>D:/Dwarehouse/warehouse.jar</code> · md5 <code>3495b036710dbded0f02e9febd62816a</code></td></tr>
+<tr><td>回滚备份</td><td><code>warehouse.jar.v1.8.55.bak</code> · md5 <code>911175b0bc677fb817b90b72eae38b90</code></td></tr>
+<tr><td>安装包</td><td><code>warehouse-v1.8.56-install.zip</code> · 167,143,711 B · 409 条目 · md5 <code>6d301bc49609d5f680c6266edb0d3c10</code></td></tr>
+</table>
+
+<h2>三、验证结果</h2>
+<table><tr><th>验证项</th><th>结果</th></tr>
+<tr><td>全量单测 574/574 且 BUILD SUCCESS</td><td class="pass">PASS</td></tr><tr><td>新增定向单测 4/4</td><td class="pass">PASS</td></tr><tr><td>构建产物 md5 == 现场 jar</td><td class="pass">PASS</td></tr><tr><td>安装包 jar md5 一致</td><td class="pass">PASS</td></tr><tr><td>回滚备份为 v1.8.55</td><td class="pass">PASS</td></tr><tr><td>安装包自检 75/75</td><td class="pass">PASS</td></tr><tr><td>拦截实验 15/15</td><td class="pass">PASS</td></tr><tr><td>现场验证 29 PASS（4 FAIL 为脚本基线过期）</td><td class="pass">PASS</td></tr><tr><td>修复后 Σstock == Σgoods</td><td class="pass">PASS</td></tr>
+</table>
+<p class="warn">说明：现场验证脚本 <code>run_v1852_verify.py</code> 的 4 项 FAIL 与本次改动无关——
+S01/S02 为脚本自启应用日志为空（本次应用在外部 WMI 常驻启动），S28 为日志 rid 检查依赖同一日志文件，
+S40 为脚本硬编码旧基线 37229.9250，实测 Σstock==Σgoods=35422.3250 恒等式成立。</p>
+
+<h2>四、期初归集实测</h2>
+<table><tr><th>报表行</th><th>修复前</th><th>修复后</th></tr>
+<tr><td>期初 · 入库金额</td><td>0.000</td><td>2,908,367.314</td></tr>
+<tr><td>2026-01 · 入库金额</td><td>3,839,240.914</td><td>930,873.600</td></tr>
+<tr><td>入库总金额</td><td>10,310,340.764</td><td>10,310,340.764（不变）</td></tr>
+<tr><td>Σ库存数量</td><td>35,422.3250</td><td>35,422.3250（不变）</td></tr>
+</table>
+
+<h2>五、回滚路径</h2>
+<p>① 停应用 → ② 用 <code>warehouse.jar.v1.8.55.bak</code> 覆盖 <code>warehouse.jar</code> →
+③ 执行 <code>_v1856_rollback.sql</code>（2122 条 paytype 还原为 NULL）→ ④ 重启应用。</p>
+<p>修复前快照：<code>_v1856_opening_paytype_before.tsv</code>（工作区）。</p>
+</body></html>
