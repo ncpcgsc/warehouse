@@ -84,7 +84,11 @@ final class RbacPercodeMapping {
             // 2026-10-14（v1.8.24）: /sys/purge/config|plan|execute（页面内「清空数据」）
             // 同样挂在 /sys 前缀下，与 excel 同构处理。清空是**破坏性写库**操作，
             // 不登记就会整条 fail-open（任意登录用户可清空全库）。
-            "purge");
+            "purge",
+            // 2026-12-06（v1.8.66 / H-02）: /sys/ledger/precheck（账本重建只读预检）。
+            // 虽为只读端点，但仍按红线显式纳管 —— 它会暴露全库凭证规模、事件计数与
+            // 逐商品/逐仓位差异，属高敏信息；且必须与导入同权（能导入的人才能预检）。
+            "ledger");
 
     /**
      * 路径前缀 → entity 的强制映射（解决 seg[1] 取不到正确 entity 的情况，
@@ -97,6 +101,8 @@ final class RbacPercodeMapping {
             "/sys/excel", "excel",
             // 2026-10-14（v1.8.24）：「清空数据」接口挂在 /sys/purge 下，与 excel 同构。
             "/sys/purge", "purge",
+            // 2026-12-06（v1.8.66）：账本重建预检同样挂在 /sys 前缀下，与 excel/purge 同构。
+            "/sys/ledger", "ledger",
             // 2026-09-12（v1.4.8）：操作日志接口挂在 /operationLog/**，seg[1]="operationlog"
             // 不在白名单 → 该路径整条 fail-open，任意登录用户可读取全系统审计日志；
             // 且前端 /system/operation-log 也漏配 ROUTE_PERMISSION，前后端同时敞开。
@@ -249,6 +255,12 @@ final class RbacPercodeMapping {
                 "config", "view",
                 "plan", "execute",
                 "execute", "execute"));
+
+        // 2026-12-06（v1.8.66 / H-02）账本重建预检：precheck 无 CRUD 关键词，
+        // 不声明就会 fallback 成 ledger:view —— 库中并无此码，结果是「对非超管恒 403、
+        // 对超管靠 *:* 放行」，把鉴权结果交给「库里恰好没有这个码」这一偶然事实。
+        // 显式映射到 ledger:precheck（权限码 296，见 mysql/update_v1866_ledger_rebuild.sql）。
+        map.put("ledger", ordered("precheck", "precheck"));
 
         // ── ④ 批量导入与撤销动作 ────────────────────────────────────────
         // 2026-09-11 新增：批量导入

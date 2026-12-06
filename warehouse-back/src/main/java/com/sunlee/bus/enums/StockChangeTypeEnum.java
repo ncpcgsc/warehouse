@@ -40,6 +40,19 @@ public enum StockChangeTypeEnum {
     /** 盘点审核调账 —— 排除在期间净变动之外，见类注释 */
     STOCKTAKE("STOCKTAKE", "盘点调账", true),
 
+    /**
+     * 部门调拨（v1.8.66 / H-02）—— <b>仅用于部门仓位账 {@code bus_custody_flow}</b>。
+     *
+     * <p>调拨是仓位间的零和转移：公司总量不变，因此它<b>不写</b>全局流水
+     * {@code bus_stock_flow}（全局变动量为 0 的事件在落库时跳过），
+     * 只在仓位账上留下调出腿与调入腿两条记录。
+     *
+     * <p>{@code periodDeltaExcluded=false}：调拨不是「由盘点自身产生」的变动，
+     * 不参与期间变动排除规则的语义；由于它本就不进全局流水，
+     * 该标记对 {@link #periodDeltaExcludedCodes()} 的现有查询结果零影响。
+     */
+    TRANSFER("TRANSFER", "部门调拨", false),
+
     /** 其它/未标注来源的库存调整（如强制作废回滚） */
     OTHER("OTHER", "其它", false);
 

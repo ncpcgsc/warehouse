@@ -19,6 +19,13 @@
       :ensure-password-verified="ensurePasswordVerified"
     />
 
+    <!--
+      v1.8.66 / H-02 阶段 1：账本重建只读预检。
+      放在导入卡片正下方 —— 它回答的正是「现在导入会怎样」这个问题。
+      只读，不消费确认码，因此不需要密码门。
+    -->
+    <LedgerPrecheckCard v-if="canPrecheck" />
+
     <DbConfigCard
       v-if="canViewConfig"
       :db-config="dbConfig"
@@ -51,6 +58,7 @@ import { usePermission } from '@/composables/usePermission'
 import { useDataGuard } from '@/composables/useDataGuard'
 import { usePurgeConfig } from '@/composables/usePurgeConfig'
 import ExcelBackupCard from './components/ExcelBackupCard.vue'
+import LedgerPrecheckCard from './components/LedgerPrecheckCard.vue'
 import DbConfigCard from './components/DbConfigCard.vue'
 import PurgeCard from './components/PurgeCard.vue'
 import SnapshotRestoreCard from './components/SnapshotRestoreCard.vue'
@@ -62,6 +70,8 @@ const { hasPermission } = usePermission()
 // 系统管理员角色 rid=8 的授权已撤回）。页面可见性由路由 backup:view 控制。
 const canExport = computed(() => hasPermission('excel:export'))
 const canImport = computed(() => hasPermission('excel:import'))
+// v1.8.66 / H-02：账本重建只读预检（权限码 296 ledger:precheck，不授予任何角色，仅超管）
+const canPrecheck = computed(() => hasPermission('ledger:precheck'))
 // v1.8.24：数据库连接配置只读展示 / 清空数据（290 purge:view / 291 purge:execute）
 const canViewConfig = computed(() => hasPermission('purge:view'))
 const canPurge = computed(() => hasPermission('purge:execute'))

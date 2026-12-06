@@ -1,0 +1,111 @@
+section
+01_ENV
+db_version	sql_mode	server_read_only	session_read_only
+12.2.2-MariaDB	STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION	OFF	1
+section
+02_EXACT_COUNTS
+tbl	total	active	deleted
+bus_goods	2915	2915	0
+bus_provider	274	NULL	NULL
+bus_customer	19	NULL	NULL
+bus_inport	3890	3890	0
+bus_sales	2898	2893	5
+bus_outport	0	NULL	NULL
+bus_salesback	0	NULL	NULL
+bus_stocktaking	0	NULL	NULL
+bus_stocktaking_item	0	NULL	NULL
+bus_stocktaking_watermark	3	NULL	NULL
+bus_transfer	0	NULL	NULL
+bus_transfer_item	0	NULL	NULL
+bus_requisition	0	NULL	NULL
+bus_requisition_item	0	NULL	NULL
+bus_stock	2913	NULL	NULL
+bus_stock_flow	10	NULL	NULL
+bus_stock_flow_archive	0	NULL	NULL
+bus_inventory_snapshot	5830	NULL	NULL
+section
+03_TOTALS
+goods_qty	stock_qty	in_qty	out_qty	salesback_qty	outport_qty	stocktake_delta	flow_net	projected_qty
+35422.3250	35422.3250	89593.3055	54170.9805	0.0000	0.0000	0.0000	0.0000	35422.3250
+section
+04_FLOW_TYPES
+change_type	rows_cnt	net_qty	min_id	max_id
+OUTBOUND	10	0.0000	8842	8899
+section
+05_FLOW_ROWS
+id	goods_id	change_type	change_number	after_number	source_no	operateperson	operatetime	remark
+8842	29041	OUTBOUND	-2.0000	0.0000	出库单	超级管理员	2026-12-03 14:11:33	NULL
+8843	29041	OUTBOUND	2.0000	2.0000	出库单删除	超级管理员	2026-12-03 14:12:42	NULL
+8844	29077	OUTBOUND	-6.0000	0.0000	出库单	超级管理员	2026-12-03 14:41:07	NULL
+8845	29077	OUTBOUND	6.0000	6.0000	出库单删除	超级管理员	2026-12-03 14:41:20	NULL
+8871	29041	OUTBOUND	-1.0000	1.0000	出库单	超级管理员	2026-12-03 15:25:39	NULL
+8872	29041	OUTBOUND	1.0000	2.0000	出库单删除	超级管理员	2026-12-03 15:25:51	NULL
+8896	29042	OUTBOUND	-5.0000	13.0000	出库单	超级管理员	2026-12-03 16:12:39	NULL
+8897	29071	OUTBOUND	-5.0000	1.0000	出库单	超级管理员	2026-12-03 16:12:39	NULL
+8898	29042	OUTBOUND	5.0000	18.0000	出库单删除	超级管理员	2026-12-03 16:12:52	NULL
+8899	29071	OUTBOUND	5.0000	6.0000	出库单删除	超级管理员	2026-12-03 16:12:55	NULL
+section
+06_FLOW_LEGACY_OR_UNKNOWN
+section
+07_MASTER_KEY_ANOMALIES
+tbl	bad_rows
+bus_goods	0
+bus_goods_duplicate_code	0
+bus_provider_empty_name	0
+bus_provider_duplicate_name	0
+bus_customer_empty_name	0
+bus_customer_duplicate_name	0
+section
+08_REFERENCE_ANOMALIES
+ref_name	bad_rows
+inport_goods	0
+inport_provider	0
+sales_goods	0
+sales_customer	0
+sales_dept	0
+outport_goods	0
+outport_source_inport	0
+salesback_goods	0
+salesback_customer	0
+salesback_dept	0
+salesback_source_sales	0
+stocktake_item_goods	0
+stocktake_item_parent	0
+transfer_from_customer	0
+transfer_to_customer	0
+transfer_item_goods	0
+transfer_item_parent	0
+requisition_customer	0
+requisition_item_goods	0
+requisition_item_parent	0
+stock_goods	0
+stock_customer	0
+flow_goods	0
+snapshot_goods_id	0
+section
+09_OPEN_DOCUMENTS_AND_WATERMARKS
+stocktakingid	snap_flow_id	submit_flow_id	st_status	title
+123	7150	7150	NULL	NULL
+124	7154	7154	NULL	NULL
+125	7158	7158	NULL	NULL
+section
+10_AUDITED_STOCKTAKE_INTEGRITY
+audited_items	null_diff_items	nonzero_diff_items	total_diff
+0	NULL	NULL	NULL
+section
+11_GOODS_VS_PROJECTED_AND_STOCK
+goods_rows	null_goods_qty	negative_goods_qty	goods_projected_mismatch	goods_stock_mismatch	projected_stock_mismatch
+2915	0	0	0	0	0
+section
+12_GOODS_MISMATCH_DETAIL
+section
+13_DATE_AND_NULL_ANOMALIES
+tbl	active_rows	null_time	null_qty	min_time	max_time
+inport	3890	0	0	2026-01-01 00:00:00	2026-11-29 00:00:00
+sales	2893	0	0	2026-01-01 00:00:00	2026-11-30 00:00:00
+outport	0	NULL	NULL	NULL	NULL
+salesback	0	NULL	NULL	NULL	NULL
+section
+14_SNAPSHOT_CODE_MISMATCH
+snapshot_rows	orphan_goods_id	code_mismatch
+5830	0	0
