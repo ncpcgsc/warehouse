@@ -95,4 +95,11 @@ public interface RoleMapper extends BaseMapper<Role> {
      */
     @Select("SELECT COUNT(*) FROM sys_user_role WHERE rid = #{rid}")
     long countUserRoleByRid(@Param("rid") Integer rid);
+
+    /**
+     * v1.8.73 / P1-3：查询挂接某角色的用户 ID 集合。
+     * 角色权限变更后据此逐个撤销会话，避免权限快照最长驻留 24 小时。
+     */
+    @Select("SELECT uid FROM sys_user_role WHERE rid = #{rid}")
+    List<Integer> queryUserIdsByRid(@Param("rid") Integer rid);
 }

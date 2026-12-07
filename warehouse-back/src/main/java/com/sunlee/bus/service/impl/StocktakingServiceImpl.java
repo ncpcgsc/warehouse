@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -285,7 +286,7 @@ public class StocktakingServiceImpl extends ServiceImpl<StocktakingMapper, Stock
         // 一次聚合查出全部商品的期间净变动（空结果表示期间无任何库存动作）
         Map<Integer, BigDecimal> periodDeltas = loadPeriodDeltas(stocktaking, items);
 
-        // 逐行计算盈亏差额并原子调账；任一明细异常即抛异常，整单随事务回滚
+        // 逐行计算盈亏差额；任一明细异常即抛异常，整单随事务回滚
         int diffCount = 0;
         int periodAffectedCount = 0;
         // v1.8.52 / C-02：按 goodsId 升序处理明细再取库存锁。
@@ -294,6 +295,11 @@ public class StocktakingServiceImpl extends ServiceImpl<StocktakingMapper, Stock
         // goodsid 为 null 的明细排在最先，使下面的 BizAssert 在任何 adjustStock 之前触发。
         items.sort(Comparator.comparing(StocktakingItem::getGoodsid,
                 Comparator.nullsFirst(Comparator.naturalOrder())));
+        // v1.8.73 / P2-2：同一商品的多条明细先聚合净差额，再统一调账。
+        // items 已按 goodsId 升序，LinkedHashMap 的迭代序即升序 —— 锁序契约不变；
+        // 差额总和与逐条调用完全一致，只是把 N 次库存 UPDATE / 行锁获取
+        // 降到 M 次（M=有盈亏的商品数）。明细自身的 diffnumber 仍逐条写回。
+        Map<Integer, BigDecimal> diffByGoods = new LinkedHashMap<>();
         for (StocktakingItem item : items) {
             BizAssert.isTrue(item.getRealnumber() != null && item.getGoodsid() != null,
                     "存在未录入实盘数量的明细，无法审核");
@@ -304,12 +310,18 @@ public class StocktakingServiceImpl extends ServiceImpl<StocktakingMapper, Stock
             BigDecimal diff = computeDiff(item, periodDelta);
             item.setDiffnumber(diff);
             if (diff.compareTo(BigDecimal.ZERO) != 0) {
-                // 原子调整库存（带库存下限守卫与 InnoDB 乐观冲突重试）；失败抛异常整单回滚。
-                // 变动类型标为 STOCKTAKE：该类型被排除在"期间净变动"聚合之外（见枚举注释）
-                goodsService.adjustStock(item.getGoodsid(), diff,
-                        StockChangeTypeEnum.STOCKTAKE, "盘点单#" + id);
+                diffByGoods.merge(item.getGoodsid(), diff, BigDecimal::add);
                 diffCount++;
             }
+        }
+        for (Map.Entry<Integer, BigDecimal> entry : diffByGoods.entrySet()) {
+            // 同商品多条明细可能相互抵消；净额为零不产生任何库存动作
+            if (entry.getValue().compareTo(BigDecimal.ZERO) == 0) {
+                continue;
+            }
+            // 变动类型标为 STOCKTAKE：该类型被排除在"期间净变动"聚合之外（见枚举注释）
+            goodsService.adjustStock(entry.getKey(), entry.getValue(),
+                    StockChangeTypeEnum.STOCKTAKE, "盘点单#" + id);
         }
         stocktakingItemService.updateBatchById(items);
 

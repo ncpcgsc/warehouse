@@ -16,6 +16,7 @@ import com.sunlee.sys.exception.BusinessException;
 import com.sunlee.sys.service.IDeptService;
 import com.sunlee.sys.service.IRoleService;
 import com.sunlee.sys.service.IUserService;
+import com.sunlee.sys.service.SessionRevocationSupport;
 import com.sunlee.sys.vo.UserVo;
 import org.apache.commons.lang3.StringUtils;
 import cn.hutool.crypto.SecureUtil;
@@ -49,6 +50,10 @@ public class UserController {
 
     @Autowired
     private IRoleService roleService;
+
+    /** v1.8.73 / P1-3：用户管理动作成功后立即撤销目标会话 */
+    @Autowired
+    private SessionRevocationSupport sessionRevocationSupport;
 
     /**
      * 取当前操作人标识（审计日志用），无登录态时兜底"未知用户"。
@@ -229,6 +234,8 @@ public class UserController {
             return new ResultObj(Constast.ERROR, "不允许删除当前登录账号");
         }
         userService.removeById(id);
+        // v1.8.73 / P1-3：删除用户后立即踢出其会话，避免旧会话继续以该身份操作
+        if (sessionRevocationSupport != null) sessionRevocationSupport.revoke(id);
         log.warn("[审计] 删除用户 id={} loginname={} operator={}",
                 id, target.getLoginname(), currentOperator());
         return ResultObj.DELETE_SUCCESS;
@@ -254,6 +261,8 @@ public class UserController {
         String tempPwd = Constast.randomInitialPwd();
         user.setPwd(PasswordUtil.hash(tempPwd));
         userService.updateById(user);
+        // v1.8.73 / P1-3：口令变更后旧会话必须失效，否则被盗会话可继续使用
+        if (sessionRevocationSupport != null) sessionRevocationSupport.revoke(id);
         log.warn("[审计] 重置用户密码 id={} loginname={} operator={}（随机临时口令仅本次响应返回一次）",
                 id, user.getLoginname(), currentOperator());
         ResultObj ok = new ResultObj(Constast.OK, "密码已重置");
@@ -314,6 +323,8 @@ public class UserController {
     @PostMapping("saveUserRole")
     public ResultObj saveUserRole(Integer uid,Integer[] ids){
         userService.saveUserRole(uid,ids);
+        // v1.8.73 / P1-3：角色变更后旧会话里的 permissions 快照立即失效
+        if (sessionRevocationSupport != null) sessionRevocationSupport.revoke(uid);
         return ResultObj.DISPATCH_SUCCESS;
     }
 
@@ -354,6 +365,8 @@ public class UserController {
                 //3.生成新的密码（统一使用 PBKDF2）
                 user1.setPwd(PasswordUtil.hash(newPwdOne));
                 userService.updateById(user1);
+                // v1.8.73 / P1-3：本人改密后其它设备上的旧会话一并失效
+                if (sessionRevocationSupport != null) sessionRevocationSupport.revoke(userId);
                 return ResultObj.UPDATE_SUCCESS;
             }else {
                 return ResultObj.UPDATE_ERROR;

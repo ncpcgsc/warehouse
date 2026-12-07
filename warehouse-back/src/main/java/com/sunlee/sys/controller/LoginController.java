@@ -123,6 +123,14 @@ public class LoginController {
             loginAttemptGuard.recordFailure(loginname);
             return ResultObj.LOGIN_ERROR_PASS;
         }
+        // v1.8.73 / P1-3：停用账号即便口令正确也不允许登录。
+        // 放在口令校验之后，避免泄露「账号是否存在」；已停用账号的旧会话由
+        // SessionRevocationSupport 的请求期兜底校验拒绝。
+        if (!Constast.AVAILABLE_TRUE.equals(user.getAvailable())) {
+            log.warn("[登录拒绝] 账号已停用 loginname={} id={}", loginname, user.getId());
+            return new ResultObj(Constast.ERROR, "账号已停用，请联系管理员");
+        }
+
         // 成功后清零失败计数，必须在 StpUtil.login 之前（后续步骤可能抛异常）
         loginAttemptGuard.reset(loginname);
 

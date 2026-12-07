@@ -101,6 +101,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements IR
         return getBaseMapper().countUserRoleByRid(rid);
     }
 
+    /** v1.8.73 / P1-3：角色权限变更后撤销会话所需的关联用户集合 */
+    @Override
+    public List<Integer> queryUserIdsByRid(Integer rid) {
+        return rid == null ? java.util.Collections.emptyList() : getBaseMapper().queryUserIdsByRid(rid);
+    }
+
     /** A-01 第三批：角色列表条件下沉（原 RoleController.loadAllRole 逐行搬移，行为零改动）。 */
     @Override
     public IPage<Role> pageByCondition(long pageNo, long limit, RoleVo vo) {

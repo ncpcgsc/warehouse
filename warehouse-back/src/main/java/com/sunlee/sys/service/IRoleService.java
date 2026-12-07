@@ -54,4 +54,9 @@ public interface IRoleService extends IService<Role> {
      * @return 用户数量
      */
     long countUserRoleByRid(Integer rid);
+
+    /**
+     * v1.8.73 / P1-3：挂接某角色的用户 ID 集合（角色权限变更后据此撤销会话）。
+     */
+    List<Integer> queryUserIdsByRid(Integer rid);
 }

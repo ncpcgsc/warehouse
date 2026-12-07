@@ -15,6 +15,7 @@ import com.sunlee.sys.entity.Permission;
 import com.sunlee.sys.entity.Role;
 import com.sunlee.sys.service.IPermissionService;
 import com.sunlee.sys.service.IRoleService;
+import com.sunlee.sys.service.SessionRevocationSupport;
 import com.sunlee.sys.vo.RoleVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +45,10 @@ public class RoleController {
 
     @Autowired
     private IPermissionService permissionService;
+
+    /** v1.8.73 / P1-3：角色变更成功后撤销受影响用户的会话 */
+    @Autowired
+    private SessionRevocationSupport sessionRevocationSupport;
 
     /**
      * 查询所有角色
@@ -81,7 +86,14 @@ public class RoleController {
      */
     @PostMapping("updateRole")
     public ResultObj updateRole(RoleVo roleVo) {
+        Role existing = (roleVo != null && roleVo.getId() != null)
+                ? roleService.getById(roleVo.getId()) : null;
         roleService.updateById(roleVo);
+        // v1.8.73 / P1-3：角色被停用时，其下所有用户的旧会话必须立即失效
+        if (existing != null && Constast.AVAILABLE_TRUE.equals(existing.getAvailable())
+                && roleVo != null && Constast.AVAILABLE_FALSE.equals(roleVo.getAvailable())) {
+            if (sessionRevocationSupport != null) sessionRevocationSupport.revokeByRole(roleVo.getId());
+        }
         return ResultObj.UPDATE_SUCCESS;
     }
 
@@ -157,6 +169,8 @@ public class RoleController {
     @PostMapping("saveRolePermission")
     public ResultObj saveRolePermission(Integer rid, Integer[] ids) {
         roleService.saveRolePermission(rid, ids);
+        // v1.8.73 / P1-3：角色权限变更后，挂接该角色的用户旧权限快照立即失效
+        if (sessionRevocationSupport != null) sessionRevocationSupport.revokeByRole(rid);
         return ResultObj.DISPATCH_SUCCESS;
 
     }

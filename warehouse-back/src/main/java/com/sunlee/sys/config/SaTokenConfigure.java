@@ -7,6 +7,7 @@ import cn.dev33.satoken.router.SaRouter;
 import cn.dev33.satoken.stp.StpUtil;
 import com.sunlee.sys.common.WebUtils;
 import com.sunlee.sys.exception.ForbiddenException;
+import com.sunlee.sys.service.SessionRevocationSupport;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
@@ -158,6 +159,16 @@ public class SaTokenConfigure implements WebMvcConfigurer {
     private boolean denyDryRun;
 
     /**
+     * v1.8.73 / P1-3：账号状态兜底校验。
+     *
+     * <p>登录时写入会话的 user / permissions 是快照；管理动作会主动 kickout，
+     * 但绕过系统直接改库停用账号时快照仍有效。本组件在每次鉴权时以 30 秒
+     * 短 TTL 缓存校验账号仍启用，兜住这一路径。
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private SessionRevocationSupport sessionRevocationSupport;
+
+    /**
      * admin-only 前缀命中：边界感知（不得把 {@code /druidology} 误判进 {@code /druid}）。
      * 三条规则：完全相等、{@code prefix/} 子路径、{@code prefix.} 后缀变体
      * （兼容 {@code /swagger-ui.html}、{@code /v3/api-docs.yaml} 这类点后缀文档路径）。
@@ -194,7 +205,11 @@ public class SaTokenConfigure implements WebMvcConfigurer {
                     .check(r -> {
                         // 1) 必须登录
                         StpUtil.checkLogin();
-                        // 2) 接口级 RBAC 校验
+                        // 2) v1.8.73 / P1-3：账号仍启用（兜底绕过系统的直接改库）
+                        if (sessionRevocationSupport != null) {
+                            sessionRevocationSupport.assertActive();
+                        }
+                        // 3) 接口级 RBAC 校验
                         enforcePermission(WebUtils.getRequest());
                     });
         })).addPathPatterns("/**");

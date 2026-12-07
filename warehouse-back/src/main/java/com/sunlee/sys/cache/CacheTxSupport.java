@@ -4,8 +4,10 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * 缓存与事务的一致性支撑（v1.8.51 · CON-04 / CON-05 / CON-06）。
@@ -52,12 +54,42 @@ public final class CacheTxSupport {
         }
     }
 
+    /**
+     * 当前事务内已登记的失效键（v1.8.73 / P2-2 去重）。
+     * 同一商品在一张单据 / 一个事务里被多次 adjustStock 时，原本每次都会登记一个
+     * afterCommit 回调，提交时重复 remove 同一个 key。这里按 key 去重，
+     * 把回调数量从 O(明细数) 降到 O(商品数)。
+     */
+    private static final ThreadLocal<Set<String>> TX_EVICT_KEYS = new ThreadLocal<>();
+
     /** 事务提交后失效单个缓存键；无事务时立即失效 */
     public static void evictAfterCommit(Map<String, Object> cache, String key) {
-        if (inActiveTransaction()) {
-            afterCommit(() -> cache.remove(key));
-        } else {
+        if (!inActiveTransaction()) {
+            // 清理可能残留的去重游标（手工驱动事务同步的测试只触发 afterCommit、
+            // 不触发 afterCompletion；线程复用时残留会让下一事务的同名 key 被误跳过）
+            TX_EVICT_KEYS.remove();
             cache.remove(key);
+            return;
+        }
+        Set<String> keys = TX_EVICT_KEYS.get();
+        if (keys == null) {
+            keys = new HashSet<>();
+            TX_EVICT_KEYS.set(keys);
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    // 提交后本事务不会再登记新键，及时清理避免跨事务残留
+                    TX_EVICT_KEYS.remove();
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    TX_EVICT_KEYS.remove();
+                }
+            });
+        }
+        if (keys.add(key)) {
+            afterCommit(() -> cache.remove(key));
         }
     }
 
