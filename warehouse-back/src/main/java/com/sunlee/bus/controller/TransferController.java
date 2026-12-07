@@ -55,6 +55,11 @@ public class TransferController {
 
     /**
      * 查询调拨单明细（含商品名称/编码/规格填充）
+     *
+     * <p><b>数据权限（v1.8.68 / P0-2）</b>：与 {@code loadAllTransfer} 同口径 —— 非特权用户
+     * 只能读取「调出或调入部门 = 本部门」的调拨单明细；越权与单据不存在一律返回<b>空集</b>
+     * （不抛 403，避免用「有无数据」反推单据存在性）。范围判定在 service 内完成，
+     * 不得在 Controller 用请求参数绕过。
      */
     @RequestMapping("loadTransferItems")
     public DataGridView loadTransferItems(Integer transferid) {

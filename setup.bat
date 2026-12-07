@@ -16,7 +16,22 @@ set "JAVA_HOME=%PROJECT_DIR%jre"
 set "MARIADB_DIR=%PROJECT_DIR%mariadb"
 set "DB_PORT=3306"
 set "DB_USER=root"
-set "DB_PASS=123456"
+rem v1.8.69 / P1-3：不再内置数据库口令（原先写死弱口令 —— jar 与脚本同包分发，
+rem   一旦泄露即等于生产凭证泄露，且「忘记配置」会静默使用弱口令）。
+rem   取值顺序：环境变量 DB_PASSWORD -> 安装目录 db.password（单行，仅口令）。
+rem   首次安装两者都没有时**交互询问**并写入 db.password（安装本身是交互式的）；
+rem   运行期脚本 start/backup/stop/update 一律 fail-closed，绝不阻塞等待输入
+rem   （v1.8.62 OPS-01 修好的「计划任务/远程非交互启动」不能被破坏）。
+if not defined DB_PASSWORD if exist "%PROJECT_DIR%db.password" for /f "usebackq delims=" %%p in ("%PROJECT_DIR%db.password") do set "DB_PASSWORD=%%p"
+if not defined DB_PASSWORD (
+    set /p DB_PASSWORD=请输入数据库 root 口令（将写入 db.password 供后续启动使用）: 
+    if not defined DB_PASSWORD (
+        echo [ERROR] 未提供数据库口令，安装中止
+        exit /b 1
+    )
+    echo !DB_PASSWORD!>"%PROJECT_DIR%db.password"
+)
+set "DB_PASS=%DB_PASSWORD%"
 set "APP_PORT=8081"
 set "PATH=%SystemRoot%\System32;%SystemRoot%;%JAVA_HOME%\bin;%MARIADB_DIR%\bin;%PATH%"
 

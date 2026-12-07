@@ -18,7 +18,11 @@ spring:
       # 实测（v1.4.9 bench_insert_v149.py）300 行：逐行 autocommit 319ms → 单条多值 132ms。
       url: jdbc:mysql://127.0.0.1:3306/warehouse?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia%2FShanghai&useSSL=false&rewriteBatchedStatements=true
       username: ${DB_USER:root}
-      password: ${DB_PASSWORD:123456}
+      # v1.8.69 / P1-3：去掉默认口令。原为 ${DB_PASSWORD:123456} —— jar 与安装包同包分发，
+      #   一旦泄露即等于生产凭证泄露；更危险的是「忘记设环境变量」会**静默**使用弱口令，
+      #   启动期没有任何告警。现改为无默认值：缺失即启动失败（fail-closed）。
+      #   取值方式：环境变量 DB_PASSWORD，或安装目录 db.password（start.bat 会读取并导出）。
+      password: ${DB_PASSWORD}
       max-active: 20
       max-wait: 5000
       initial-size: 1
@@ -68,8 +72,11 @@ spring:
       #   ADMIN_ONLY_PREFIXES 与 RbacCoverageRunner 的 /druid 登记保留为纵深（不删除）。
       stat-view-servlet:
         enabled: false
-        login-username: ${DRUID_USER:admin}
-        login-password: ${DRUID_PASSWORD:changeme}
+        # v1.8.69 / P1-3：移除内置弱凭据（admin/changeme）。控制台默认关闭；
+        #   若确需开启，必须显式注入 DRUID_USER / DRUID_PASSWORD —— 未注入时 Druid
+        #   视为「无登录校验」，等于把监控页裸奔在网络上，因此开启前必须同时配置这两个变量。
+        login-username: ${DRUID_USER:}
+        login-password: ${DRUID_PASSWORD:}
         url-pattern: /druid/*
         allow: 127.0.0.1,192.168.0.0/16,10.0.0.0/8
         deny:

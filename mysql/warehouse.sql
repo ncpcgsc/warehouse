@@ -2,6 +2,9 @@
 -- 备品备件库存管理系统 · 全新安装初始化脚本（warehouse.sql）
 -- 重建于 v1.8.34（2026-10-16）：schema 取自现场最终态快照（31 表），
 -- 含 v1.8.33 month 列、v1.8.34 idx_goods_del_avail 索引、decimal(12,6) 单价精度。
+-- v1.8.67（P0-1）：补齐 v1.8.66 账本对象 —— bus_stock_flow 增 7 列 + uk_stock_flow_event_key、
+--   新增 bus_custody_flow / bus_ledger_rebuild（33 表）、权限码 296 ledger:precheck。
+--   ★ 与 mysql/update_v1866_ledger_rebuild.sql 保持同一份 DDL，勿只改一处。
 --
 -- ★★★ 使用限制（务必遵守）★★★
 --   1. 本脚本【仅限空库/全新环境】执行 —— 会 DROP 并重建全部业务表！
@@ -20,10 +23,12 @@
 /*!40101 SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO' */;
 
 DROP TABLE IF EXISTS `bus_category`;
+DROP TABLE IF EXISTS `bus_custody_flow`;
 DROP TABLE IF EXISTS `bus_customer`;
 DROP TABLE IF EXISTS `bus_goods`;
 DROP TABLE IF EXISTS `bus_inport`;
 DROP TABLE IF EXISTS `bus_inventory_snapshot`;
+DROP TABLE IF EXISTS `bus_ledger_rebuild`;
 DROP TABLE IF EXISTS `bus_monthly_stocktake`;
 DROP TABLE IF EXISTS `bus_monthly_stocktake_item`;
 DROP TABLE IF EXISTS `bus_operation_log`;
@@ -60,6 +65,36 @@ CREATE TABLE `bus_category` (
   `available` int(11) DEFAULT NULL,
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=42 DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_uca1400_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+-- v1.8.66（H-02 阶段 1）新增：部门仓位流水账，定义与 mysql/update_v1866_ledger_rebuild.sql 完全一致
+CREATE TABLE `bus_custody_flow` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `goods_id` int(11) NOT NULL COMMENT '商品ID（bus_goods.id）',
+  `customer_id` int(11) NOT NULL COMMENT '仓位ID（bus_customer.id；中心仓=999999）',
+  `change_type` varchar(32) NOT NULL DEFAULT 'OTHER' COMMENT '变动类型，见 StockChangeTypeEnum',
+  `change_number` decimal(12,4) NOT NULL COMMENT '本次仓位变动量（带符号）',
+  `after_number` decimal(12,4) NOT NULL COMMENT '本次变动后该仓位的结存',
+  `source_no` varchar(64) DEFAULT NULL COMMENT '来源单号/单据ID（展示用）',
+  `operateperson` varchar(64) DEFAULT NULL COMMENT '操作人',
+  `operatetime` datetime NOT NULL COMMENT '变动时刻',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `event_key` varchar(128) DEFAULT NULL COMMENT '稳定事件键，重建幂等依据',
+  `source_type` varchar(32) DEFAULT NULL COMMENT '来源类型',
+  `source_id` varchar(64) DEFAULT NULL COMMENT '业务凭证ID',
+  `event_time` datetime DEFAULT NULL COMMENT '业务发生时间',
+  `seq_no` int(11) DEFAULT NULL COMMENT '重建顺序号',
+  `rebuild_batch_id` varchar(64) DEFAULT NULL COMMENT '所属重建批次',
+  `is_rebuilt` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1=重建引擎生成',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_custody_flow_event_key` (`event_key`),
+  KEY `idx_custody_goods_time` (`goods_id`,`operatetime`),
+  KEY `idx_custody_pos_goods` (`customer_id`,`goods_id`),
+  KEY `idx_custody_type_time` (`change_type`,`operatetime`),
+  KEY `idx_custody_batch` (`rebuild_batch_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
+  COMMENT='部门仓位变动流水账（bus_stock 的账本）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -153,6 +188,32 @@ CREATE TABLE `bus_inventory_snapshot` (
   PRIMARY KEY (`id`),
   KEY `idx_snapshot_date` (`snapshot_date`)
 ) ENGINE=InnoDB AUTO_INCREMENT=191706 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+-- v1.8.66（H-02 阶段 1）新增：账本重建批次记录，定义与 mysql/update_v1866_ledger_rebuild.sql 完全一致
+CREATE TABLE `bus_ledger_rebuild` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `batch_id` varchar(64) NOT NULL COMMENT '批次号（唯一）',
+  `trigger_type` varchar(32) NOT NULL COMMENT 'DRY_RUN / IMPORT / REPAIR',
+  `operator` varchar(64) DEFAULT NULL COMMENT '操作人',
+  `source_file` varchar(255) DEFAULT NULL COMMENT '导入源文件绝对路径',
+  `source_sha256` varchar(64) DEFAULT NULL COMMENT '导入源文件 SHA-256',
+  `started_at` datetime NOT NULL COMMENT '开始时刻',
+  `finished_at` datetime DEFAULT NULL COMMENT '结束时刻',
+  `status` varchar(16) NOT NULL COMMENT 'RUNNING / SUCCESS / FAILED / ROLLED_BACK',
+  `global_event_count` int(11) NOT NULL DEFAULT 0 COMMENT '全局库存事件数',
+  `custody_event_count` int(11) NOT NULL DEFAULT 0 COMMENT '部门仓位事件数',
+  `old_total` decimal(20,4) DEFAULT NULL COMMENT '重建前 Σbus_goods.number',
+  `new_total` decimal(20,4) DEFAULT NULL COMMENT '重建后 Σbus_goods.number（预计值）',
+  `archived_flow_rows` int(11) NOT NULL DEFAULT 0 COMMENT '归档的旧流水行数',
+  `error_summary` varchar(1000) DEFAULT NULL COMMENT '错误摘要',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ledger_rebuild_batch` (`batch_id`),
+  KEY `idx_ledger_rebuild_status` (`status`,`started_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
+  COMMENT='账本重建批次记录（dry-run / 导入 / 历史修复）';
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -385,7 +446,15 @@ CREATE TABLE `bus_stock_flow` (
   `operateperson` varchar(64) DEFAULT NULL COMMENT '操作人',
   `operatetime` datetime NOT NULL COMMENT '变动时刻（期间变动窗口判定依据）',
   `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `event_key` varchar(128) DEFAULT NULL COMMENT '稳定事件键（source_type:source_id[:detail]），重建幂等依据',
+  `source_type` varchar(32) DEFAULT NULL COMMENT '来源类型，见 StockChangeTypeEnum；NULL=历史流水',
+  `source_id` varchar(64) DEFAULT NULL COMMENT '业务凭证ID（真实单号/单据ID，不再写「入库单」这类泛化名称）',
+  `event_time` datetime DEFAULT NULL COMMENT '业务发生时间（盘点/调拨取审核确认时间）',
+  `seq_no` int(11) DEFAULT NULL COMMENT '重建顺序号：仅表示确定性投影顺序，不冒充真实历史提交顺序',
+  `rebuild_batch_id` varchar(64) DEFAULT NULL COMMENT '所属重建批次（bus_ledger_rebuild.batch_id）',
+  `is_rebuilt` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1=由重建引擎按现存凭证生成；0=业务实时写入的原始流水',
   PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_stock_flow_event_key` (`event_key`),
   KEY `idx_goods_time` (`goods_id`,`operatetime`),
   KEY `idx_type_time` (`change_type`,`operatetime`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7667 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci COMMENT='库存变动流水账（bus_goods.number 的每一次变动）';
@@ -538,7 +607,7 @@ CREATE TABLE `sys_permission` (
   `ordernum` int(11) DEFAULT NULL,
   `available` int(11) DEFAULT NULL COMMENT '状态【0不可用1可用】',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB AUTO_INCREMENT=296 DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_uca1400_ai_ci ROW_FORMAT=DYNAMIC;
+) ENGINE=InnoDB AUTO_INCREMENT=297 DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_uca1400_ai_ci ROW_FORMAT=DYNAMIC;
 /*!40101 SET character_set_client = @saved_cs_client */;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
@@ -1356,7 +1425,8 @@ VALUES ('1', '0', 'menu', '仓库管理系统', NULL, 'Box', NULL, NULL, '1', '1
        ('292', '9', 'permission', '分类查询', 'category:view', NULL, NULL, NULL, '0', '87', '1'),
        ('293', '9', 'permission', '分类添加', 'category:create', NULL, NULL, NULL, '0', '88', '1'),
        ('294', '9', 'permission', '分类修改', 'category:update', NULL, NULL, NULL, '0', '89', '1'),
-       ('295', '9', 'permission', '分类删除', 'category:delete', NULL, NULL, NULL, '0', '90', '1');
+       ('295', '9', 'permission', '分类删除', 'category:delete', NULL, NULL, NULL, '0', '90', '1'),
+       ('296', '200', 'permission', '账本重建预检', 'ledger:precheck', NULL, NULL, NULL, '0', '8', '1');
 
 INSERT INTO `sys_role` (`id`, `name`, `remark`, `available`, `createtime`)
 VALUES (1, '超级管理员', '拥有所有菜单权限', 1, '2019-04-10 14:06:32'),

@@ -29,7 +29,16 @@ cd /d "%PROJECT_DIR%"
 set "JAVA_HOME=%PROJECT_DIR%jre"
 set "MARIADB_DIR=%PROJECT_DIR%mariadb"
 set "DB_PORT=3306"
-set "DB_PASS=123456"
+rem v1.8.69 / P1-3：不再内置数据库口令（原先写死弱口令 —— jar 与脚本同包分发，
+rem   一旦泄露即等于生产凭证泄露，且「忘记配置」会静默使用弱口令）。
+rem   取值顺序：环境变量 DB_PASSWORD -> 安装目录 db.password（单行，仅口令）。
+rem   两者都没有 -> 直接失败退出（fail-closed），不再回落到任何默认口令。
+if not defined DB_PASSWORD if exist "%PROJECT_DIR%db.password" for /f "usebackq delims=" %%p in ("%PROJECT_DIR%db.password") do set "DB_PASSWORD=%%p"
+if not defined DB_PASSWORD (
+    echo [ERROR] 未找到数据库口令：请设置环境变量 DB_PASSWORD，或在安装目录创建 db.password 文件（单行，仅口令）
+    exit /b 1
+)
+set "DB_PASS=%DB_PASSWORD%"
 set "APP_PORT=8081"
 set "PATH=%SystemRoot%\System32;%SystemRoot%;%JAVA_HOME%\bin;%MARIADB_DIR%\bin;%PATH%"
 
@@ -130,7 +139,7 @@ echo.
 echo ========================================
 echo   启动完成！
 echo   地址: http://localhost:%APP_PORT%
-echo   账号: admin / 123456
+echo   账号: admin（初始口令见安装说明）
 echo ========================================
 echo.
 echo 服务将在后台运行，关闭此窗口不影响使用。

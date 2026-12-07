@@ -1096,3 +1096,99 @@ SELECT '240', '1', 'permission', '报表查看', 'report:view', NULL, NULL, NULL
 INSERT INTO `sys_role_permission` (`rid`,`pid`)
 SELECT 1, p.`id` FROM `sys_permission` p
 WHERE NOT EXISTS (SELECT 1 FROM `sys_role_permission` r WHERE r.`rid` = 1 AND r.`pid` = p.`id`);
+
+-- =====================================================================
+-- 第 17 节（v1.8.66）：H-02「完整事件口径」阶段 1 —— 账本扩展
+--
+-- 背景：覆盖导入当前用「Σ入库 − Σ出库」局部净额重算，且物理清空 bus_stock_flow
+--   且不归档；一旦现场存在退货出库/退库/盘点/调拨就会静默错账。
+--   2026-12-06 dry-run 实测：完整事件口径重建不改变余额（35422.3250），
+--   但旧导入会丢 10 行流水、5 行软删出库凭证，并使 5830 行月末快照 goodsid 悬空。
+--
+-- 与老库路径的关系：mysql/update_v1866_ledger_rebuild.sql 是同一组语句（含自检查询）。
+--   本节只保留 DDL 与权限码，全部 IF NOT EXISTS / INSERT IGNORE，幂等、可重复执行；
+--   全新安装时 warehouse.sql 已带这些对象，本节等价于空操作（用于兜底与一致性核对）。
+--
+-- ★ v1.8.67（P0-1）：本节与 warehouse.sql 基线、update_v1866 三处必须同步，
+--   改动任一处须同步另两处，并用 tools/schema_diff.py 复核结构零差异。
+-- =====================================================================
+
+-- 17.1 bus_stock_flow 增补重建元数据列（全部可空 / 带默认值，存量流水零影响）
+ALTER TABLE `bus_stock_flow`
+  ADD COLUMN IF NOT EXISTS `event_key` varchar(128) DEFAULT NULL
+    COMMENT '稳定事件键（source_type:source_id[:detail]），重建幂等依据' AFTER `remark`,
+  ADD COLUMN IF NOT EXISTS `source_type` varchar(32) DEFAULT NULL
+    COMMENT '来源类型，见 StockChangeTypeEnum；NULL=历史流水' AFTER `event_key`,
+  ADD COLUMN IF NOT EXISTS `source_id` varchar(64) DEFAULT NULL
+    COMMENT '业务凭证ID（真实单号/单据ID，不再写「入库单」这类泛化名称）' AFTER `source_type`,
+  ADD COLUMN IF NOT EXISTS `event_time` datetime DEFAULT NULL
+    COMMENT '业务发生时间（盘点/调拨取审核确认时间）' AFTER `source_id`,
+  ADD COLUMN IF NOT EXISTS `seq_no` int(11) DEFAULT NULL
+    COMMENT '重建顺序号：仅表示确定性投影顺序，不冒充真实历史提交顺序' AFTER `event_time`,
+  ADD COLUMN IF NOT EXISTS `rebuild_batch_id` varchar(64) DEFAULT NULL
+    COMMENT '所属重建批次（bus_ledger_rebuild.batch_id）' AFTER `seq_no`,
+  ADD COLUMN IF NOT EXISTS `is_rebuilt` tinyint(1) NOT NULL DEFAULT 0
+    COMMENT '1=由重建引擎按现存凭证生成；0=业务实时写入的原始流水' AFTER `rebuild_batch_id`;
+
+-- 17.2 唯一键：同一事件重复重建不会产生重复流水（历史行 event_key 为 NULL，不受影响）
+ALTER TABLE `bus_stock_flow`
+  ADD UNIQUE KEY IF NOT EXISTS `uk_stock_flow_event_key` (`event_key`);
+
+-- 17.3 bus_custody_flow：部门仓位流水账（bus_stock 的账本）
+CREATE TABLE IF NOT EXISTS `bus_custody_flow` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `goods_id` int(11) NOT NULL COMMENT '商品ID（bus_goods.id）',
+  `customer_id` int(11) NOT NULL COMMENT '仓位ID（bus_customer.id；中心仓=999999）',
+  `change_type` varchar(32) NOT NULL DEFAULT 'OTHER' COMMENT '变动类型，见 StockChangeTypeEnum',
+  `change_number` decimal(12,4) NOT NULL COMMENT '本次仓位变动量（带符号）',
+  `after_number` decimal(12,4) NOT NULL COMMENT '本次变动后该仓位的结存',
+  `source_no` varchar(64) DEFAULT NULL COMMENT '来源单号/单据ID（展示用）',
+  `operateperson` varchar(64) DEFAULT NULL COMMENT '操作人',
+  `operatetime` datetime NOT NULL COMMENT '变动时刻',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  `event_key` varchar(128) DEFAULT NULL COMMENT '稳定事件键，重建幂等依据',
+  `source_type` varchar(32) DEFAULT NULL COMMENT '来源类型',
+  `source_id` varchar(64) DEFAULT NULL COMMENT '业务凭证ID',
+  `event_time` datetime DEFAULT NULL COMMENT '业务发生时间',
+  `seq_no` int(11) DEFAULT NULL COMMENT '重建顺序号',
+  `rebuild_batch_id` varchar(64) DEFAULT NULL COMMENT '所属重建批次',
+  `is_rebuilt` tinyint(1) NOT NULL DEFAULT 0 COMMENT '1=重建引擎生成',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_custody_flow_event_key` (`event_key`),
+  KEY `idx_custody_goods_time` (`goods_id`,`operatetime`),
+  KEY `idx_custody_pos_goods` (`customer_id`,`goods_id`),
+  KEY `idx_custody_type_time` (`change_type`,`operatetime`),
+  KEY `idx_custody_batch` (`rebuild_batch_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
+  COMMENT='部门仓位变动流水账（bus_stock 的账本）';
+
+-- 17.4 bus_ledger_rebuild：重建批次记录（成功/失败/回滚可追溯；dry-run 也记一行）
+CREATE TABLE IF NOT EXISTS `bus_ledger_rebuild` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `batch_id` varchar(64) NOT NULL COMMENT '批次号（唯一）',
+  `trigger_type` varchar(32) NOT NULL COMMENT 'DRY_RUN / IMPORT / REPAIR',
+  `operator` varchar(64) DEFAULT NULL COMMENT '操作人',
+  `source_file` varchar(255) DEFAULT NULL COMMENT '导入源文件绝对路径',
+  `source_sha256` varchar(64) DEFAULT NULL COMMENT '导入源文件 SHA-256',
+  `started_at` datetime NOT NULL COMMENT '开始时刻',
+  `finished_at` datetime DEFAULT NULL COMMENT '结束时刻',
+  `status` varchar(16) NOT NULL COMMENT 'RUNNING / SUCCESS / FAILED / ROLLED_BACK',
+  `global_event_count` int(11) NOT NULL DEFAULT 0 COMMENT '全局库存事件数',
+  `custody_event_count` int(11) NOT NULL DEFAULT 0 COMMENT '部门仓位事件数',
+  `old_total` decimal(20,4) DEFAULT NULL COMMENT '重建前 Σbus_goods.number',
+  `new_total` decimal(20,4) DEFAULT NULL COMMENT '重建后 Σbus_goods.number（预计值）',
+  `archived_flow_rows` int(11) NOT NULL DEFAULT 0 COMMENT '归档的旧流水行数',
+  `error_summary` varchar(1000) DEFAULT NULL COMMENT '错误摘要',
+  `remark` varchar(255) DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ledger_rebuild_batch` (`batch_id`),
+  KEY `idx_ledger_rebuild_status` (`status`,`started_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci
+  COMMENT='账本重建批次记录（dry-run / 导入 / 历史修复）';
+
+-- 17.5 权限码 296 ledger:precheck（只读预检，仅超级管理员；不授予任何角色）
+INSERT IGNORE INTO sys_permission (id,pid,type,title,percode,icon,href,target,open,ordernum,available) VALUES
+(296,200,'permission','账本重建预检','ledger:precheck','',NULL,NULL,0,8,1);
+
+DELETE FROM sys_role_permission
+ WHERE rid = 8 AND pid IN (200,201,202,287,288,289,290,291,296);

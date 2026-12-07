@@ -41,6 +41,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -163,26 +164,9 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
     public IPage<Transfer> loadAllTransfer(Integer page, Integer limit, Integer customerid, Integer status) {
         QueryWrapper<Transfer> qw = new QueryWrapper<>();
         qw.eq(status != null, "status", status);
-        User user = WebUtils.currentUserOrNull();
         // 数据权限：超管/持 transfer:execute 的角色看全部（customerid 为可选过滤，null=不过滤）；
-        // 普通部门用户强制限定本部门相关的调出/调入单。
-        //
-        // v1.8.22（P1-1 水平越权修复）：原实现把请求参数 customerid 的优先级置于登录用户
-        // 部门之上——任意持有 transfer:view 的部门用户传 customerid=<他部门ID> 即可查看
-        // 他部门全部调出/调入单，与方法注释宣称的"部门用户仅可见本部门"自相矛盾。
-        // 现与 RequisitionServiceImpl#loadAllRequisition 口径对齐：请求参数仅在特权角色
-        // 下生效，其余一律强制取 user.getCustomerid()。
-        final boolean allScope = user != null
-                && privilegeSupport.isSuperOrPermitted(user, PermCodeEnum.TRANSFER_EXECUTE);
-        final Integer scope;
-        if (allScope) {
-            // 特权角色：传 null 表示看全部，传具体部门表示按该部门过滤。
-            scope = customerid;
-        } else {
-            // 非特权：忽略请求参数，强制本部门；无登录态或无归属部门 → fail-closed 返回空。
-            Integer ownDept = user != null ? user.getCustomerid() : null;
-            scope = ownDept != null ? ownDept : NO_DEPT_SCOPE;
-        }
+        // 普通部门用户强制限定本部门相关的调出/调入单（判定统一走 resolveScope，见其 Javadoc）。
+        final Integer scope = resolveScope(customerid);
         qw.and(scope != null, w -> w.eq("fromcustomerid", scope).or().eq("tocustomerid", scope));
         qw.orderByDesc("applytime");
 
@@ -195,8 +179,68 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
         return result;
     }
 
+    /**
+     * 解析当前用户的数据范围（列表与明细<b>共用同一口径</b>，避免两处判定漂移）。
+     *
+     * <ul>
+     *   <li>超管 / 持 {@link PermCodeEnum#TRANSFER_EXECUTE} 的角色：返回请求参数
+     *       （{@code null} 表示看全部）；</li>
+     *   <li>其余用户：<b>忽略请求参数</b>，强制取 {@code user.getCustomerid()}；</li>
+     *   <li>无登录态或无归属部门：返回 {@link #NO_DEPT_SCOPE}（fail-closed，必然匹配不到任何单据）。</li>
+     * </ul>
+     *
+     * <p>v1.8.22（P1-1 水平越权修复）：原实现把请求参数 customerid 的优先级置于登录用户
+     * 部门之上——任意持有 transfer:view 的部门用户传 customerid=&lt;他部门ID&gt; 即可查看
+     * 他部门全部调出/调入单，与方法注释宣称的"部门用户仅可见本部门"自相矛盾。
+     * 现与 RequisitionServiceImpl#loadAllRequisition 口径对齐。
+     *
+     * <p>v1.8.68（P0-2）：本方法从 {@code loadAllTransfer} 内联逻辑抽出，供
+     * {@link #loadTransferItems} 复用——明细读取原先完全没有范围校验，
+     * 持 transfer:view 的任意用户可遍历自增单号读取他部门调拨明细。
+     */
+    private Integer resolveScope(Integer requestedCustomerid) {
+        User user = WebUtils.currentUserOrNull();
+        final boolean allScope = user != null
+                && privilegeSupport.isSuperOrPermitted(user, PermCodeEnum.TRANSFER_EXECUTE);
+        if (allScope) {
+            // 特权角色：传 null 表示看全部，传具体部门表示按该部门过滤。
+            return requestedCustomerid;
+        }
+        // 非特权：忽略请求参数，强制本部门；无登录态或无归属部门 → fail-closed 返回空。
+        Integer ownDept = user != null ? user.getCustomerid() : null;
+        return ownDept != null ? ownDept : NO_DEPT_SCOPE;
+    }
+
+    /**
+     * 单据是否落在当前用户可见范围内。
+     *
+     * <p>明细读取<b>不接受</b>请求参数指定部门（传 {@code null}），因此特权角色恒可见，
+     * 非特权角色只有「调出或调入部门 = 本部门」才可见。用 {@link Objects#equals} 比较，
+     * 避免部门字段为 null 时拆箱 NPE。
+     */
+    private boolean isTransferInScope(Transfer transfer) {
+        Integer scope = resolveScope(null);
+        if (scope == null) {
+            return true;
+        }
+        return Objects.equals(scope, transfer.getFromcustomerid())
+                || Objects.equals(scope, transfer.getTocustomerid());
+    }
+
     @Override
     public List<TransferItem> loadTransferItems(Integer transferid) {
+        // v1.8.68 / P0-2（IDOR）：原实现只有 eq("transferid", transferid) + 回填商品信息，
+        // 没有任何部门范围校验 —— 持 transfer:view 的任意登录用户可遍历自增的 transferid
+        // 读取他部门调拨明细（商品、编码、规格、数量、bookstock 快照余额）。
+        // 现先按单据头做范围校验；越权与单据不存在一律返回空集（不抛 403，
+        // 避免用「有无数据」反推单据存在性）。
+        if (transferid == null) {
+            return Collections.emptyList();
+        }
+        Transfer transfer = this.getById(transferid);
+        if (transfer == null || !isTransferInScope(transfer)) {
+            return Collections.emptyList();
+        }
         List<TransferItem> items = transferItemService.list(
                 new QueryWrapper<TransferItem>().eq("transferid", transferid));
         if (items == null || items.isEmpty()) {

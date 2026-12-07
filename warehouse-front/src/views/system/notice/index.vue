@@ -61,7 +61,11 @@
         </div>
       </div>
       <el-divider />
-      <div class="notice-view-content" v-html="viewNotice.content"></div>
+      <!-- v1.8.69 / P1-4：原为 v-html="viewNotice.content"（存储型 XSS：具备公告编辑权限的账号
+           可注入脚本，所有查看公告的用户在同源下执行，可窃取 satoken Cookie、伪造写操作）。
+           改为纯文本渲染 + pre-wrap 保留换行；本系统公告本就是纯文本（现场 sys_notice 无 HTML 内容），
+           如确需富文本，必须先引入 DOMPurify 白名单净化并补入库侧校验，不得直接恢复 v-html。 -->
+      <div class="notice-view-content">{{ viewNotice.content }}</div>
     </el-dialog>
   </div>
 </template>
@@ -141,14 +145,9 @@ const handleBatchDelete = async () => {
   line-height: 1.8;
   color: var(--text-regular);
   font-size: var(--font-size-base);
-}
-
-.notice-view-content :deep(img) {
-  max-width: 100%;
-  border-radius: var(--border-radius-md);
-}
-
-.notice-view-content :deep(p) {
-  margin: var(--spacing-sm) 0;
+  /* v1.8.69 / P1-4：改为纯文本渲染后，用 pre-wrap 保留公告里的换行与缩进，
+     避免「去掉 v-html 就丢格式」的观感回退。 */
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

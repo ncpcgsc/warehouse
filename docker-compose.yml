@@ -3,7 +3,8 @@ services:
     image: mysql:8.0
     container_name: warehouse-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: "123456"
+      # v1.8.69 / P1-3：不再内置口令，缺失即启动失败（fail-closed）
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?请在 .env 中设置 MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: warehouse
     ports:
       - "3306:3306"
@@ -12,7 +13,7 @@ services:
       - ./mysql/warehouse.sql:/docker-entrypoint-initdb.d/warehouse.sql
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_general_ci
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p123456"]
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p\"$MYSQL_ROOT_PASSWORD\""]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -28,7 +29,7 @@ services:
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_USER: root
-      DB_PASSWORD: "123456"
+      DB_PASSWORD: ${DB_PASSWORD:?请在 .env 中设置 DB_PASSWORD}
     depends_on:
       mysql:
         condition: service_healthy
