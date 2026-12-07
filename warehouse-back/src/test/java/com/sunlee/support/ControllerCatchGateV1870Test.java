@@ -26,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * v1.8.70 / P1-1：静态门禁 —— Controller 不得再用 {@code catch (Exception)} 吞掉真实错误。
  *
- * <p><b>为什么必须禁</b>：改造前 18 个 Controller 共 81 处 {@code catch (Exception e)}，
+ * <p><b>为什么必须禁</b>：改造前 24 个 Controller 共 <b>75</b> 处 {@code catch (Exception e)}
+ * （按 catch 出现次数计；按行 grep 会把 Javadoc 里的历史写法也算进去，得到 81），
  * 其中绝大多数形如 {@code log.error("操作XX失败", e); return ResultObj.ADD_ERROR;}。
  * 这类样板有三个后果：
  * <ol>
@@ -38,7 +39,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *       完全不会执行，日志里没有 URI 也没有操作人。</li>
  * </ol>
  *
- * <p><b>白名单不是万能豁免</b>：白名单只允许 11 处「有意为之」的 catch，
+ * <p><b>白名单不是万能豁免</b>：白名单只允许 12 处「有意为之」的 catch，
  * 每一条都必须在 {@link #WHITELIST} 里写明理由；并且 GATE-03 会反向断言
  * 「白名单里的每一处都真实存在」，防止白名单随代码演进变成空壳。
  *
