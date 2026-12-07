@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>备品备件库存管理系统 v1.8.71 发布报告</title>
+<style>
+  :root { --brand:#2563eb; --ok:#16a34a; --warn:#d97706; --bad:#dc2626; --bg:#f8fafc; --card:#fff; --line:#e2e8f0; --text:#1e293b; --sub:#64748b; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:32px 24px 64px; font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); line-height:1.7; }
+  .wrap { max-width:1080px; margin:0 auto; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  .meta { color:var(--sub); font-size:14px; margin-bottom:24px; }
+  h2 { font-size:19px; margin:32px 0 12px; padding-left:10px; border-left:4px solid var(--brand); }
+  h3 { font-size:16px; margin:20px 0 8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; margin-bottom:16px; }
+  th,td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#f1f5f9; font-weight:600; white-space:nowrap; }
+  tr:last-child td { border-bottom:none; }
+  code { background:#f1f5f9; padding:1px 5px; border-radius:4px; font-family:Consolas,Menlo,monospace; font-size:13px; }
+  .tag { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .t-ok { background:#dcfce7; color:var(--ok); }
+  .t-warn { background:#fef3c7; color:var(--warn); }
+  .t-bad { background:#fee2e2; color:var(--bad); }
+  .t-info { background:#dbeafe; color:var(--brand); }
+  .kpi { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+  .kpi div { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .kpi .n { font-size:24px; font-weight:700; color:var(--brand); }
+  .kpi .l { font-size:13px; color:var(--sub); }
+  .alert { border-left:4px solid var(--warn); background:#fffbeb; padding:14px 16px; border-radius:8px; margin-bottom:12px; font-size:14px; }
+  .alert.bad { border-left-color:var(--bad); background:#fef2f2; }
+  .alert.ok { border-left-color:var(--ok); background:#f0fdf4; }
+  ul { margin:6px 0 0; padding-left:20px; }
+  li { margin:3px 0; }
+  .mono { font-family:Consolas,Menlo,monospace; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>备品备件库存管理系统 v1.8.71 发布报告</h1>
+<div class="meta">
+  发布日期：2026-12-07 · 覆盖版本：v1.8.67 ~ v1.8.71（代码审查第三轮整改）<br>
+  提交：<span class="mono">3db78e3</span>（发布）· <span class="mono">c05bfd4</span>（v1.8.70/71）· <span class="mono">08a056c</span>（数字修正）· <span class="mono">9ab9bcb</span>（v1.8.67~69）
+</div>
+
+<div class="kpi">
+  <div><div class="n">758/758</div><div class="l">全量回归通过</div></div>
+  <div><div class="n">408</div><div class="l">安装包条目数</div></div>
+  <div><div class="n">151.0 MB</div><div class="l">安装包大小</div></div>
+  <div><div class="n">0</div><div class="l">账本差异（商品/仓位）</div></div>
+</div>
+
+<div class="alert ok">
+  <b>发布结论：已部署并验证通过。</b>现场 <span class="mono">D:\Dwarehouse</span> 已换 v1.8.71 jar 并启动；
+  安装包 <span class="mono">warehouse-v1.8.71-install.zip</span> 已生成并通过独立校验与判别性自检。
+</div>
+
+<h2>一、变更矩阵</h2>
+<table>
+  <thead><tr><th>版本</th><th>优先级</th><th>变更内容</th><th>主要文件</th><th>风险</th></tr></thead>
+  <tbody>
+    <tr>
+      <td><b>v1.8.67</b></td><td><span class="tag t-bad">P0-1</span> <span class="tag t-info">P2-1</span></td>
+      <td>全新安装基线补齐 v1.8.66 账本对象：<code>bus_stock_flow</code> +7 列与唯一键、新增 <code>bus_custody_flow</code> / <code>bus_ledger_rebuild</code>、权限码 296。基线由 31 表/291 列升为 <b>33 表/331 列/104 索引</b>；迁移登记追加第 17 节；结构比对工具入库。</td>
+      <td class="mono">mysql/warehouse.sql<br>mysql/init_migrations.sql<br>deploy/nas-docker/initdb/*<br>tools/schema_diff.py</td>
+      <td>低（仅影响全新安装，幂等）</td>
+    </tr>
+    <tr>
+      <td><b>v1.8.68</b></td><td><span class="tag t-bad">P0-2</span> <span class="tag t-warn">P1-5</span></td>
+      <td>调拨明细越权（IDOR）修复：<code>loadTransferItems</code> 与列表共用 <code>resolveScope()</code>，越权/单据不存在/<code>null</code> 一律返回<b>空集</b>（不抛 403，避免反推单据存在性）。</td>
+      <td class="mono">TransferServiceImpl.java<br>TransferItemsScopeV1868Test<br>EndpointAnonymousAuthV1868Test</td>
+      <td>低（越权访问由"可见"变"空集"）</td>
+    </tr>
+    <tr>
+      <td><b>v1.8.69</b></td><td><span class="tag t-warn">P1-3</span> <span class="tag t-warn">P1-4</span></td>
+      <td>凭证不随交付物分发：jar 内 <code>password: ${DB_PASSWORD}</code> <b>无默认值</b>；6 个交付脚本去硬编码口令（环境变量 → <code>db.password</code> → 报错退出）；Druid 弱凭据清空。公告详情 <code>v-html</code> 改纯文本。</td>
+      <td class="mono">application.yml<br>start/setup/backup/stop/update.bat<br>notice/index.vue</td>
+      <td><b>中</b>：部署强耦合，缺 <code>db.password</code> 会 fail-closed 起不来</td>
+    </tr>
+    <tr>
+      <td><b>v1.8.70</b></td><td><span class="tag t-warn">P1-1</span></td>
+      <td>Controller 异常语义统一：<code>catch (Exception)</code> 由 <b>75 处降至 12 处</b>（删 63 处），保留的 12 处逐条登记白名单与理由。顺带修掉 <code>deleteSnapshot</code> 兜底返回 <code>code=500</code>（前端只对 <code>-1</code> 判失败 → 失败被当成功）且泄露内部消息的实打实缺陷。</td>
+      <td class="mono">24 个 Controller<br>ControllerCatchGateV1870Test</td>
+      <td>中（响应体等价，但兜底语义变化）</td>
+    </tr>
+    <tr>
+      <td><b>v1.8.71</b></td><td><span class="tag t-warn">P1-2</span></td>
+      <td>69 个写语义端点 <code>@RequestMapping</code> → <code>@PostMapping</code>（URL 不变），剩余 0。<b>前端零改动</b>（改造前已核实全部用 <code>request.post</code>）。</td>
+      <td class="mono">69 处注解<br>WriteEndpointMethodV1871Test</td>
+      <td><b>中</b>：外部系统若用 GET 调用会 405</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>二、验证矩阵</h2>
+<table>
+  <thead><tr><th>验证面</th><th>手段</th><th>结果</th></tr></thead>
+  <tbody>
+    <tr><td>全量回归</td><td><code>mvn clean test</code></td><td><span class="tag t-ok">758/758</span>（v1.8.66 为 710，净增 48 条断言，<b>未删除任何既有断言</b>）</td></tr>
+    <tr><td>结构基线</td><td><code>tools/schema_diff.py --build-fresh</code></td><td><span class="tag t-ok">表 33 / 列 331 / 索引 104 逐项相同</span>；修复前基线缺 40 列</td></tr>
+    <tr><td>安装包种子链路</td><td>根 <code>warehouse.sql</code> + <code>init_migrations.sql</code> 建演练库比对现场</td><td><span class="tag t-ok">表 33/33、列 331/331、索引列项 128/128 零差异</span></td></tr>
+    <tr><td>门禁有效性</td><td>拦截实验（回退修复 → 门禁 FAIL → 逐字节还原 + md5 校验）</td><td><span class="tag t-ok">5 个版本全部执行</span>，还原后 md5 逐一吻合</td></tr>
+    <tr><td>安装包完整性</td><td><code>verify_zip_v1871.py</code>（独立校验，只看产物）</td><td><span class="tag t-ok">PASS</span>：408 条目 / 151.0 MB / zip md5 <span class="mono">0790e6f4…</span> / 包内 jar md5 与构建产物一致</td></tr>
+    <tr><td>校验脚本判别性</td><td>注入 4 类缺陷的坏包自检</td><td><span class="tag t-ok">退出码 1，报出 7 项问题</span>（脚本硬编码口令 / 包内混入 <code>db.password</code> / jar 内 yml 退回默认值 / 迁移脚本去掉第 17 节）</td></tr>
+    <tr><td>fail-closed 链路</td><td>移走现场 <code>db.password</code> 后执行 <code>start.bat</code></td><td><span class="tag t-ok">立即报错退出</span>，不启动数据库、不启动应用；恢复后正常启动</td></tr>
+    <tr><td>现场端到端</td><td>HTTP 冒烟 + 端点方法 + 账本不变量 + 预检接口</td><td><span class="tag t-ok">全部通过</span>（详见第三节）</td></tr>
+  </tbody>
+</table>
+
+<h2>三、现场验证实测数据</h2>
+
+<h3>3.1 启动</h3>
+<table>
+  <thead><tr><th>项</th><th>实测</th></tr></thead>
+  <tbody>
+    <tr><td>jar</td><td><span class="mono">warehouse.jar</span> md5 <span class="mono">28e98621027b3e707e306d9dcf5d97dc</span>（与构建产物一致），备份 <span class="mono">warehouse.jar.v1.8.65.bak</span></td></tr>
+    <tr><td>端口</td><td>8081（业务）+ 8082（本机管理）均 LISTENING，PID 13432</td></tr>
+    <tr><td>启动耗时</td><td>14.074 秒</td></tr>
+    <tr><td>RBAC 启动期自检</td><td>受保护 164 / 公开放行 5 / 管理限定 0 / 登录豁免 2 / <b>漏配 0</b>（总计 171 条）</td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 端点方法与错误语义</h3>
+<table>
+  <thead><tr><th>场景</th><th>请求</th><th>结果</th><th>对应版本</th></tr></thead>
+  <tbody>
+    <tr><td>首页</td><td><code>GET /</code></td><td>HTTP 200</td><td>—</td></tr>
+    <tr><td>未登录读端点</td><td><code>GET /goods/loadAllGoods</code></td><td>HTTP 401</td><td>v1.8.64</td></tr>
+    <tr><td>写端点拒绝 GET</td><td><code>GET /goods/deleteGoods</code>、<code>/goods/addGoods</code>、<code>/goods/updateGoods</code>、<code>/transfer/executeTransfer</code></td><td><b>HTTP 405 ×4</b></td><td>v1.8.71</td></tr>
+    <tr><td>写端点接受 POST</td><td><code>POST /goods/deleteGoods</code>（不传参，不改数据）</td><td>HTTP 200 + <code>{"code":-1,"msg":"参数不完整：商品ID不能为空"}</code></td><td>v1.8.70</td></tr>
+    <tr><td>写端点接受 POST</td><td><code>POST /transfer/executeTransfer</code>（不传参）</td><td>HTTP 200 + <code>{"code":-1,"msg":"该调拨单已处理，不能重复审核"}</code></td><td>v1.8.70</td></tr>
+    <tr><td>读端点正常</td><td><code>GET /goods/loadAllGoods?page=1&limit=5</code></td><td>HTTP 200，<code>count=2915</code></td><td>—</td></tr>
+    <tr><td>越权防护</td><td><code>GET /transfer/loadTransferItems?transferid=1</code>（单据不存在）</td><td>返回空集 <code>{"code":0,"count":0,"data":[]}</code>，不抛 403</td><td>v1.8.68</td></tr>
+  </tbody>
+</table>
+
+<h3>3.3 账本不变量</h3>
+<table>
+  <thead><tr><th>项</th><th>实测</th></tr></thead>
+  <tbody>
+    <tr><td>Σ<code>bus_goods.number</code></td><td><b>35422.3250</b></td></tr>
+    <tr><td>Σ<code>bus_stock.number</code></td><td><b>35422.3250</b></td></tr>
+    <tr><td>差异</td><td><b>0.0000</b></td></tr>
+    <tr><td>软删出库凭证</td><td>5 行完好（未被清理）</td></tr>
+  </tbody>
+</table>
+
+<h3>3.4 账本重建预检（只读）</h3>
+<table>
+  <thead><tr><th>项</th><th>实测</th></tr></thead>
+  <tbody>
+    <tr><td>事件数</td><td>有效入库 3890 + 有效出库 2893 = <b>6783</b>（全局与仓位口径一致）</td></tr>
+    <tr><td>投影终态</td><td><b>35422.3250</b>，与账面商品、账面结存完全一致</td></tr>
+    <tr><td>差异</td><td><code>globalDiffCount=0</code>、<code>custodyDiffCount=0</code></td></tr>
+    <tr><td>只读证明</td><td><code>readOnly=true</code>；预检后 <code>bus_custody_flow</code> / <code>bus_ledger_rebuild</code> / <code>is_rebuilt=1</code> 仍为 <b>0 行</b></td></tr>
+    <tr><td><code>pass</code></td><td><span class="tag t-warn">false</span> —— 仅因 3 行孤儿盘点水位（盘点单 123/124/125），属既有待业务确认项，与本次发布无关</td></tr>
+    <tr><td>耗时</td><td>0.64 秒</td></tr>
+  </tbody>
+</table>
+
+<h2>四、交付物</h2>
+<table>
+  <thead><tr><th>产物</th><th>路径</th><th>校验</th></tr></thead>
+  <tbody>
+    <tr><td>安装包</td><td class="mono">warehouse-v1.8.71-install.zip</td><td>408 条目 / 151.0 MB / md5 <span class="mono">0790e6f4205fbfbb7fb4cda892ad3b20</span></td></tr>
+    <tr><td>应用 jar</td><td class="mono">warehouse-back/target/warehouse-1.8.71.jar</td><td>md5 <span class="mono">28e98621027b3e707e306d9dcf5d97dc</span></td></tr>
+    <tr><td>打包脚本</td><td class="mono">package_v1871.py</td><td>含 v1.8.62/63/65 全部历史闸门 + 本轮 4 类新闸门</td></tr>
+    <tr><td>独立校验</td><td class="mono">verify_zip_v1871.py</td><td>判别性自检已证明会 FAIL</td></tr>
+    <tr><td>安装说明</td><td class="mono">安装说明.md</td><td>1873 行，标题与当前版本块升到 v1.8.71，新增「升级必读」与本轮附录</td></tr>
+  </tbody>
+</table>
+
+<h2>五、部署强耦合与风险</h2>
+<div class="alert">
+  <b>① 必须提供数据库口令（v1.8.69 起）</b><br>
+  新 jar 的数据源口令为 <code>${DB_PASSWORD}</code>（无默认值），6 个脚本按「环境变量 → 安装目录 <code>db.password</code> → 报错退出」取值。
+  升级时必须同时带上新脚本并创建 <code>db.password</code>（内容为当前 root 口令，单行）。安装包内<b>不含</b>该文件。
+  现场 <span class="mono">D:\Dwarehouse\db.password</span> 已就位。
+</div>
+<div class="alert">
+  <b>② 写端点只接受 POST（v1.8.71 起）</b><br>
+  69 个写语义端点拒绝 GET，返回 <b>HTTP 405</b>。仓库内前端已全部使用 POST（零改动），
+  但若有第三方系统或脚本以 GET 调用这些端点，升级后会 405 —— 仓库内已核实无此类调用，现场若有外部集成需先确认。
+</div>
+<div class="alert">
+  <b>③ 既有漂移（本次未动）</b><br>
+  <code>dist-package/backup.bat</code> 比仓库根少「库存流水账归档」段（自 v1.4.8 起），需业务确认是否同步。
+</div>
+
+<h2>六、待办</h2>
+<table>
+  <thead><tr><th>编号</th><th>内容</th><th>前置条件</th></tr></thead>
+  <tbody>
+    <tr><td><span class="tag t-info">P2-2</span></td><td>循环内逐行 <code>adjustStock</code> 的锁竞争。源码注释证明锁序是为消除死锁有意设计的，直接批量化会重新引入死锁</td><td>须在账本切换（覆盖导入切到重建引擎）之后单独一版</td></tr>
+    <tr><td>—</td><td>3 行孤儿盘点水位（盘点单 123/124/125）归档与清理</td><td>业务确认</td></tr>
+    <tr><td>—</td><td>10 行历史库存流水整表归档到 <code>bus_stock_flow_archive</code></td><td>重建前必须做</td></tr>
+    <tr><td>—</td><td>5 行软删出库凭证处置口径</td><td>业务确认</td></tr>
+  </tbody>
+</table>
+
+<h2>七、回滚</h2>
+<ul>
+  <li>应用回滚：停服 → <code>cp warehouse.jar.v1.8.65.bak warehouse.jar</code> → 启动。旧 jar 与新脚本兼容（脚本只负责传口令）。</li>
+  <li>结构回滚：<b>无需</b>。本轮零现场 SQL 迁移，现场库结构与 v1.8.65 完全一致。</li>
+  <li>账本回滚：<b>无需</b>。本轮零账本写入，账本新表仍为 0 行。</li>
+</ul>
+
+</div>
+</body>
+</html>
