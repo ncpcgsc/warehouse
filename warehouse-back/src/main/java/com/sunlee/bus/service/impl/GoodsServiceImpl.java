@@ -66,6 +66,10 @@ public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements
     @Autowired(required = false)
     private com.sunlee.bus.support.StockLockOrderGuard stockLockOrderGuard;
 
+    /** v1.8.72 / P0-1、P1-1：图片路径校验与事务后置文件操作。 */
+    @Autowired
+    private com.sunlee.sys.service.UploadImageService uploadImageService;
+
     /** A-01 第二批：商品列表查询条件下沉，行为与原 GoodsController#loadAllGoods 完全一致。 */
     @Override
     public IPage<Goods> pageByCondition(long pageNo, long limit, GoodsVo vo) {
@@ -91,6 +95,41 @@ public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements
 
     @Override
     @Transactional
+    public void saveGoods(GoodsVo goodsVo) {
+        goodsVo.setNumber(BigDecimal.ZERO);
+        goodsVo.setAvailable(com.sunlee.sys.common.Constast.AVAILABLE_TRUE);
+        String submittedImage = goodsVo.getGoodsimg();
+        goodsVo.setGoodsimg(uploadImageService.normalizeBoundPath(submittedImage));
+        save(goodsVo);
+        uploadImageService.renameTemporaryAfterCommit(submittedImage);
+    }
+
+    @Override
+    @Transactional
+    public void updateGoods(GoodsVo goodsVo) {
+        Goods existing = getById(goodsVo.getId());
+        if (existing == null) {
+            throw new BusinessException("商品不存在或已被删除");
+        }
+        goodsVo.setNumber(existing.getNumber());
+        String submittedImage = goodsVo.getGoodsimg();
+        String normalizedImage = uploadImageService.normalizeBoundPath(submittedImage);
+        // 前端未提交图片字段时保持原图：MyBatis updateById 会忽略 null，
+        // 若此时按「路径不同」删除旧图，就会出现数据库仍指向旧图、文件却已丢失。
+        if (normalizedImage == null || normalizedImage.isBlank()) {
+            normalizedImage = existing.getGoodsimg();
+        }
+        goodsVo.setGoodsimg(normalizedImage);
+        updateById(goodsVo);
+        uploadImageService.renameTemporaryAfterCommit(submittedImage);
+        if (normalizedImage != null && !normalizedImage.isBlank()
+                && !java.util.Objects.equals(existing.getGoodsimg(), normalizedImage)) {
+            uploadImageService.deleteAfterCommit(existing.getGoodsimg());
+        }
+    }
+
+    @Override
+    @Transactional
     public void deleteGoodsById(Integer id) {
         if (id == null) {
             throw new BusinessException("商品ID不能为空");
@@ -99,7 +138,8 @@ public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements
         // 接口却仍返回「删除成功」——前端提示成功而数据未变，批量操作/失败重试场景下
         // 运维会误判操作已生效。这里显式校验存在性，回显可读失败。
         // 注：Goods 为 @TableLogic，getById 自动带 isdelete=0，已删商品同样命中此分支。
-        if (this.getById(id) == null) {
+        Goods existing = this.getById(id);
+        if (existing == null) {
             throw new BusinessException("该商品不存在或已被删除，请刷新列表后重试");
         }
         // v1.5.1: 删除前引用校验。原实现直接级联物理删除出入库/退库单据并删商品，
@@ -167,6 +207,8 @@ public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements
         //（TTL 30min），getById 会命中并返回一个数据库里已不存在的幽灵实体。
         // 显式登记提交后失效，与 adjustStock 的 C3 语义保持一致。
         invalidateGoodsCacheAfterCommit(id);
+        // v1.8.72 / P0-1：只删除数据库中属于该商品的图片，绝不使用客户端传入路径。
+        uploadImageService.deleteAfterCommit(existing.getGoodsimg());
     }
 
     /**

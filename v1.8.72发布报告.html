@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>v1.8.72 发布报告</title>
+<style>
+body{font-family:"Microsoft YaHei",Arial,sans-serif;margin:32px;color:#1f2937;line-height:1.6}
+h1{border-bottom:3px solid #2563eb;padding-bottom:10px}
+h2{margin-top:28px;color:#1d4ed8}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{border:1px solid #d1d5db;padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#eff6ff}
+code{background:#f3f4f6;padding:1px 5px;border-radius:4px}
+.pass{color:#15803d;font-weight:bold}.warn{color:#b45309;font-weight:bold}
+</style>
+</head>
+<body>
+<h1>备品备件库存管理系统 v1.8.72 发布报告</h1>
+<p>发布日期：2026-12-07　基线：v1.8.71　范围：代码审查第四轮 P0-1、P1-1、P1-2、P1-4、P1-5。</p>
+
+<h2>一、交付结论</h2>
+<p><span class="pass">已完成打包、独立校验与现场部署。</span>零 schema 变更、零 SQL 迁移、零 RBAC 权限码新增、账本未切换。现场运行 jar md5 与构建产物一致。</p>
+<table>
+<tr><th>项目</th><th>结果</th></tr>
+<tr><td>构建产物</td><td><code>warehouse-1.8.72.jar</code>，63,833,466 B，md5 <code>17eb53c5d15a354abf963c1b12836587</code></td></tr>
+<tr><td>安装包</td><td><code>warehouse-v1.8.72-install.zip</code>，408 条目 / 151.1 MB，md5 <code>4220b55b0ed8b9b4bf9310b0f7bf3d22</code></td></tr>
+<tr><td>独立校验</td><td><span class="pass">PASS</span>；坏包注入退出码 1，报出 13 项问题</td></tr>
+<tr><td>全量回归</td><td><span class="pass">779/779</span>（v1.8.71 为 758，净增 21 项断言）</td></tr>
+<tr><td>拦截实验</td><td>9 项缺陷注入均导致对应测试失败；逐字节还原后干净构建 779/779</td></tr>
+</table>
+
+<h2>二、修复内容</h2>
+<table>
+<tr><th>编号</th><th>问题</th><th>修复</th><th>主要文件</th></tr>
+<tr><td>P0-1</td><td>删除商品可传 <code>goodsimg=../db.password</code> 删除上传目录外文件</td><td>删除接口只收商品 id；服务端按商品 id 读取图片路径；统一路径边界校验；用户头像同源修复</td><td><code>GoodsController</code>、<code>UserController</code>、<code>AppFileUtils</code></td></tr>
+<tr><td>P1-1</td><td>商品/用户修改时先重命名或删除图片，校验失败会丢图</td><td>图片副作用下沉到 <code>UploadImageService</code>，登记事务提交后执行；回滚不动作；空图片字段保留原图</td><td><code>UploadImageService</code>、<code>GoodsServiceImpl</code>、<code>UserServiceImpl</code></td></tr>
+<tr><td>P1-2</td><td>登录可走 GET，口令进入 URL 与日志</td><td>登录/退出收紧为 POST；当前用户查询明确 GET；前端同步</td><td><code>LoginController</code>、<code>login.ts</code></td></tr>
+<tr><td>P1-4</td><td>图片上传只查后缀；未绑定临时文件长期残留</td><td>按 jpg/png/gif/bmp/webp 文件头校验；逐字节读满避免短读误判；每日清理超 24 小时且未引用 <code>_temp</code> 文件</td><td><code>FileController</code>、<code>UploadTempFileCleaner</code></td></tr>
+<tr><td>P1-5</td><td>应用重启后同分钟单据号冲突</td><td>按前缀+分钟查询最大 ID 续号；序号超过 99 时按长度优先排序；批次号加 6 位随机后缀</td><td><code>BusNoGenerator</code>、<code>InportMapper</code>、<code>OutboundMapper</code></td></tr>
+</table>
+
+<h2>三、现场验证</h2>
+<table>
+<tr><th>检查项</th><th>结果</th></tr>
+<tr><td>启动</td><td>8081 / 8082 均 LISTENING（PID 5356），启动 9.694s，RBAC 171 条漏配 0</td></tr>
+<tr><td>HTTP 方法</td><td><code>GET /login/login</code>、<code>GET /login/logout</code>、<code>GET /goods/deleteGoods</code>、<code>GET /transfer/executeTransfer</code> → <strong>405</strong></td></tr>
+<tr><td>鉴权</td><td>匿名 <code>POST /goods/deleteGoods?id=1</code> → 401；登录后 <code>POST /goods/deleteGoods</code> → 200 +「参数不完整：商品ID不能为空」</td></tr>
+<tr><td>账本</td><td><code>Σbus_goods = Σbus_stock = 35422.3250</code>，差异 0</td></tr>
+<tr><td>预检</td><td>6783 事件，<code>globalDiffCount=0</code>、<code>custodyDiffCount=0</code>、<code>readOnly=true</code>；预检后账本新表仍 0 行。<span class="warn">pass=false 仅因 3 行孤儿盘点水位（123/124/125）与 10 行历史流水待归档</span></td></tr>
+</table>
+
+<h2>四、部署与回滚</h2>
+<p>现场 <code>D:\Dwarehouse\warehouse.jar</code> 已替换为 v1.8.72；v1.8.71 备份为 <code>warehouse.jar.v1.8.71.bak</code>（md5 <code>28e98621027b3e707e306d9dcf5d97dc</code>）。无 SQL 迁移；如需回滚，停服后恢复该备份即可。<strong>前端已随 jar 重建，删除商品与退出登录调用方式已变更，不得混用旧前端产物。</strong></p>
+
+<h2>五、待办</h2>
+<ul>
+<li><strong>P1-3</strong>：权限/用户快照在会话内生效，停用用户或改角色后旧会话最长仍保有原权限至过期；需业务确认会话策略后单独版本处理。</li>
+<li><strong>P2-2</strong>：循环内逐行 <code>adjustStock</code> 锁竞争；须在 H-02 账本切换后评估。</li>
+<li>账本覆盖导入仍锁定，预检告警中的 3 行孤儿水位与 10 行历史流水需按既定方案归档后再切换。</li>
+</ul>
+</body>
+</html>

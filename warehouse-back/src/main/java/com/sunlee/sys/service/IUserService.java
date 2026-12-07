@@ -24,6 +24,9 @@ public interface IUserService extends IService<User> {
     /** A-01 第三批：按登录名取用户（login 端点的等值条件从 Controller 迁入）。 */
     User getByLoginname(String loginname);
 
+    /** 修改个人资料：图片绑定与旧头像清理在服务层完成。 */
+    void updateUserInfo(UserVo userVo);
+
     /**
      * 保存用户和角色的关系
      * @param uid 用户的ID

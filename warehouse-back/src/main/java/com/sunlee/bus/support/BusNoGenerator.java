@@ -1,7 +1,11 @@
 package com.sunlee.bus.support;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import java.util.UUID;
+import java.util.function.ToIntFunction;
 
 /**
  * 单据 ID 生成器（v1.7.3）——入库单 {@code RK+yyMMddHHmm+序号}、
@@ -13,13 +17,9 @@ import java.time.format.DateTimeFormatter;
  * 例如 {@code RK260929135901}；序号超 99 时自然扩位（%02d 对更大数按实际位数输出），
  * 单分钟上限实际可达 9999 张，远超业务峰值。
  *
- * <p><b>为什么带序号</b>：同一分钟内可能连续生成多张单据，纯时间戳会撞 ID。
- *
- * <p><b>线程安全与唯一性</b>：{@code synchronized} 保证并发下分钟内序号严格递增；
- * 同一 JVM 内永不重复。系统为单实例部署（内网 8081），无多节点竞争。
- * 时间回拨场景（NTP 校时）：回拨后时间戳变小可能与历史 ID 重叠——
- * 序号从 1 重新计数，理论上存在撞 ID 可能；可接受（现场无自动校时，
- * 且撞 ID 时主键冲突会显式报错，不会静默覆盖）。
+ * <p><b>v1.8.72 / P1-5</b>：原实现只靠 JVM 内存序号，重启后同一分钟会从 01 重新计数，
+ * 与重启前生成的单据主键冲突。现在每个前缀、每分钟第一次使用时，先从数据库恢复
+ * 该分钟已有最大序号；批次号额外增加随机后缀，避免重启后把两批单据归到同一批次。
  *
  * <p><b>历史数据兼容</b>：老单据 id 为自增数字（如 {@code 134}）或旧格式
  * {@code RKyyyyMMddHHmmss+3位序号}，新单据为 {@code RKyyMMddHHmm+2位序号}，
@@ -42,6 +42,7 @@ public final class BusNoGenerator {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyMMddHHmm");
 
     private static final Object LOCK = new Object();
+    private static String lastPrefix = "";
     private static String lastMinute = "";
     private static long seq = 0;
 
@@ -51,33 +52,49 @@ public final class BusNoGenerator {
     /**
      * 生成下一个单据 ID：{@code prefix + yyMMddHHmm + 2位分钟内顺序号}。
      *
-     * @param prefix 前缀（{@link #PREFIX_INPORT} / {@link #PREFIX_OUTBOUND} 等）
-     * @return 全局唯一单据 ID
+     * @param prefix         前缀
+     * @param maxExistingSeq 入参为 {@code prefix + yyMMddHHmm}，返回该分钟已占用的最大序号
      */
-    public static String next(String prefix) {
-        return next(prefix, java.time.Clock.systemDefaultZone());
+    public static String next(String prefix, ToIntFunction<String> maxExistingSeq) {
+        return next(prefix, Clock.systemDefaultZone(), maxExistingSeq);
+    }
+
+    /** 生成下一个单据 ID（显式时间源，供确定性测试）。 */
+    public static String next(String prefix, Clock clock, ToIntFunction<String> maxExistingSeq) {
+        synchronized (LOCK) {
+            String minute = LocalDateTime.now(clock).format(FMT);
+            if (!prefix.equals(lastPrefix) || !minute.equals(lastMinute)) {
+                lastPrefix = prefix;
+                lastMinute = minute;
+                seq = Math.max(0L, maxExistingSeq.applyAsInt(prefix + minute));
+            }
+            seq++;
+            return prefix + minute + String.format(Locale.ROOT, "%02d", seq);
+        }
     }
 
     /**
-     * 生成下一个单据 ID（v1.8.52 / T-02：显式传入时间源）。
-     *
-     * <p>原实现直接读 {@code LocalDateTime.now()}，导致「同一分钟内序号递增」
-     * 与「跨分钟重置」这条关键逻辑<b>无法在测试里稳定复现</b>——必须撞上真实的分钟跳变。
-     * 传入 {@code Clock.fixed(...)} 即可精确构造「同分钟第 1/2 条」与「下一分钟第 1 条」。
-     *
-     * @param prefix 前缀
-     * @param clock  时间源（生产传系统时钟；测试传 {@code Clock.fixed}）
+     * 批次号不落主键，但重启后同分钟重复会把两批单据归到同一批次。
+     * 增加随机后缀，保留原有前缀与时间可读性。
      */
-    public static String next(String prefix, java.time.Clock clock) {
-        synchronized (LOCK) {
-            String minute = LocalDateTime.now(clock).format(FMT);
-            if (minute.equals(lastMinute)) {
-                seq++;
-            } else {
-                lastMinute = minute;
-                seq = 1;
-            }
-            return prefix + minute + String.format("%02d", seq);
+    public static String nextBatch(String prefix) {
+        String suffix = UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+        return next(prefix, key -> 0) + "-" + suffix;
+    }
+
+    /** 从历史单据 ID 中解析分钟内序号；空值、旧格式或非数字后缀返回 0。 */
+    public static int parseSequence(String id, String prefix) {
+        if (id == null || prefix == null || !id.startsWith(prefix)) {
+            return 0;
+        }
+        String suffix = id.substring(prefix.length());
+        if (suffix.length() <= 10 || suffix.length() >= 17 || !suffix.chars().allMatch(Character::isDigit)) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(suffix.substring(10));
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 }

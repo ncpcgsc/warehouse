@@ -61,6 +61,15 @@ public final class CacheTxSupport {
         }
     }
 
+    /** 事务提交后执行副作用；无事务时立即执行。图片重命名/删除等磁盘动作复用同一语义。 */
+    public static void runAfterCommit(Runnable action) {
+        if (inActiveTransaction()) {
+            afterCommit(action);
+        } else {
+            action.run();
+        }
+    }
+
     /**
      * 事务提交后批量失效；无事务时立即失效。
      *

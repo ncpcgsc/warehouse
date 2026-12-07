@@ -33,6 +33,12 @@ public interface IGoodsService extends IService<Goods> {
      */
     void deleteGoodsById(Integer id);
 
+    /** 新增商品：库存初值与图片绑定由服务层负责。 */
+    void saveGoods(GoodsVo goodsVo);
+
+    /** 修改商品：保留库存、绑定新图片并在提交后清理旧图片。 */
+    void updateGoods(GoodsVo goodsVo);
+
     /**
      * 加载所有的库存预警商品
      * @return

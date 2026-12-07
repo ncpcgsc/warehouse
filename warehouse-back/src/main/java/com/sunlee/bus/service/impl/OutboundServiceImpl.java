@@ -3,6 +3,7 @@ package com.sunlee.bus.service.impl;
 
 import com.sunlee.bus.support.DeadlockRetry;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -144,7 +145,8 @@ public class OutboundServiceImpl extends ServiceImpl<OutboundMapper, Outbound> i
         }
         // v1.7.3：单据 ID 改业务编码（CK + yyyyMMddHHmmss + 秒内序号）。
         if (entity.getId() == null || entity.getId().isBlank()) {
-            entity.setId(BusNoGenerator.next(BusNoGenerator.PREFIX_OUTBOUND));
+            entity.setId(BusNoGenerator.next(BusNoGenerator.PREFIX_OUTBOUND, Clock.systemDefaultZone(),
+                    key -> BusNoGenerator.parseSequence(baseMapper.maxIdByPrefix(key), key)));
         }
         // v1.8.33：所属月份 —— 显式值优先，为空则由出库时间推导。
         // 推导不出（时间也为 null）时明确拒绝：若兜底成"当前月"，该行会被归到另一个月份，
@@ -433,7 +435,7 @@ public class OutboundServiceImpl extends ServiceImpl<OutboundMapper, Outbound> i
             }
         }
         Map<Integer, BigDecimal> defaultPrices = priceResolver.resolveMap(goodsIds);
-        String batchNo = BusNoGenerator.next(BusNoGenerator.PREFIX_OUTBOUND_BATCH);
+        String batchNo = BusNoGenerator.nextBatch(BusNoGenerator.PREFIX_OUTBOUND_BATCH);
         // v1.8.53 / C-02：同一事务内必须按 goodsId 升序取锁，避免与并发单据交叉持锁死锁。
         java.util.List<Integer> lockOrder = GoodsLockOrder.ascendingIndices(items, OutboundBatchVo.Item::getGoodsid);
         int row = 0;

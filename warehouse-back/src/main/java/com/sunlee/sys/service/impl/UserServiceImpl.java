@@ -5,14 +5,15 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import com.sunlee.sys.common.AppFileUtils;
 import com.sunlee.sys.common.BizAssert;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.PasswordUtil;
+import com.sunlee.sys.exception.BusinessException;
 import com.sunlee.sys.entity.User;
 import com.sunlee.sys.mapper.RoleMapper;
 import com.sunlee.sys.mapper.UserMapper;
 import com.sunlee.sys.service.IUserService;
+import com.sunlee.sys.service.UploadImageService;
 import com.sunlee.sys.vo.UserVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +41,30 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Autowired
     private UserMapper userMapper;
 
+    @Autowired
+    private UploadImageService uploadImageService;
+
+    @Override
+    public void updateUserInfo(UserVo userVo) {
+        User existing = getById(userVo.getId());
+        if (existing == null) {
+            throw new BusinessException("用户不存在或ID为空");
+        }
+        String submittedImage = userVo.getImgpath();
+        String normalizedImage = uploadImageService.normalizeBoundPath(submittedImage);
+        // 未提交头像字段时保持原图，避免 MyBatis 忽略 null 后误删磁盘文件。
+        if (normalizedImage == null || normalizedImage.isBlank()) {
+            normalizedImage = existing.getImgpath();
+        }
+        userVo.setImgpath(normalizedImage);
+        updateById(userVo);
+        uploadImageService.renameTemporaryAfterCommit(submittedImage);
+        if (normalizedImage != null && !normalizedImage.isBlank()
+                && !java.util.Objects.equals(existing.getImgpath(), normalizedImage)) {
+            uploadImageService.deleteAfterCommit(existing.getImgpath());
+        }
+    }
+
     @Override
     public boolean save(User entity) {
         return super.save(entity);
@@ -64,9 +89,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         // 事务回滚，文件已物理消失且不可恢复（库还在但头像 404）
         User user = this.getBaseMapper().selectById(id);
         boolean removed = super.removeById(id);
-        if (removed && user != null && user.getImgpath() != null
-            && !user.getImgpath().equals(Constast.DEFAULT_IMG_USER)) {
-            AppFileUtils.removeFileByPath(user.getImgpath());
+        if (removed && user != null) {
+            uploadImageService.deleteAfterCommit(user.getImgpath());
         }
         return removed;
     }

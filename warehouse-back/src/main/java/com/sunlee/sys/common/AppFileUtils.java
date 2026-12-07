@@ -12,6 +12,9 @@ import org.springframework.http.ResponseEntity;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Properties;
 
 /**
@@ -45,6 +48,34 @@ public class AppFileUtils {
         if (null != property && !property.trim().isEmpty()) {
             UPLOAD_PATH = property.trim();
         }
+    }
+
+    /**
+     * 把用户/数据库中的相对路径解析为上传目录内的文件。
+     *
+     * <p>v1.8.72 / P0-1：所有落盘文件操作必须经过此方法，禁止直接
+     * {@code new File(UPLOAD_PATH, path)} 后删除/重命名，否则 {@code ../db.password}
+     * 之类的路径可越出上传目录。
+     */
+    public static File resolveSafeFile(String relativePath) {
+        if (relativePath == null || relativePath.trim().isEmpty()) {
+            return null;
+        }
+        String normalized = relativePath.replace('\\', '/');
+        if (normalized.startsWith("/") || normalized.contains("//") || normalized.contains("..")) {
+            throw new IllegalArgumentException("非法的文件路径");
+        }
+        Path root = Paths.get(UPLOAD_PATH).toAbsolutePath().normalize();
+        Path candidate = root.resolve(normalized).normalize();
+        if (!candidate.startsWith(root)) {
+            throw new IllegalArgumentException("非法的文件路径");
+        }
+        return candidate.toFile();
+    }
+
+    /** 静态资源图片（/images/...）不属于上传目录，不能作为上传文件删除。 */
+    public static boolean isStaticImagePath(String path) {
+        return path != null && path.startsWith("/images/");
     }
 
     /**
@@ -85,8 +116,13 @@ public class AppFileUtils {
             log.warn("下载文件路径为空");
             return new ResponseEntity<Object>("文件路径不能为空", HttpStatus.BAD_REQUEST);
         }
-        File file = new File(UPLOAD_PATH, path);
-        if (!file.exists() || !file.isFile()) {
+        File file;
+        try {
+            file = resolveSafeFile(path);
+        } catch (IllegalArgumentException e) {
+            return new ResponseEntity<Object>("非法的文件路径", HttpStatus.BAD_REQUEST);
+        }
+        if (file == null || !file.exists() || !file.isFile()) {
             return null;
         }
         HttpHeaders header = new HttpHeaders();
@@ -119,13 +155,27 @@ public class AppFileUtils {
         if (goodsImg == null || goodsImg.isEmpty()) {
             return goodsImg;
         }
-        File file = new File(UPLOAD_PATH, goodsImg);
+        if (isStaticImagePath(goodsImg)) {
+            return goodsImg;
+        }
+        File file;
+        try {
+            file = resolveSafeFile(goodsImg);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("非法的文件路径", e);
+        }
         String replace = goodsImg.replace("_temp", "");
-        if (file.exists()) {
+        if (file != null && file.exists()) {
+            File target;
+            try {
+                target = resolveSafeFile(replace);
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("非法的文件路径", e);
+            }
             // v1.8.51 / ERR-03：renameTo 失败只返回 false、不抛异常，原实现静默吞掉，
             // 调用方拿到「新名字」却指向一个并不存在的文件 → 图片 404 且无从排查。
             // 显式校验结果：失败时保留原名并记 ERROR。
-            if (!file.renameTo(new File(UPLOAD_PATH, replace))) {
+            if (!file.renameTo(target)) {
                 log.error("图片重命名失败，保留原文件名: {} -> {}", goodsImg, replace);
                 return goodsImg;
             }
@@ -139,15 +189,19 @@ public class AppFileUtils {
      * @param oldPath
      */
     public static void removeFileByPath(String oldPath) {
-        if (oldPath == null || oldPath.isEmpty()) {
+        if (oldPath == null || oldPath.isEmpty() || isStaticImagePath(oldPath)) {
             return;
         }
-        //图片的路径不是默认图片的路径
-        if (!oldPath.equals(Constast.DEFAULT_IMG_GOODS)) {
-            File file = new File(UPLOAD_PATH, oldPath);
-            if (file.exists()) {
-                file.delete();
+        // v1.8.72 / P0-1：删除文件必须走路径边界校验，禁止 ../ 越出上传目录。
+        try {
+            File file = resolveSafeFile(oldPath);
+            if (file != null && file.exists() && !Files.deleteIfExists(file.toPath())) {
+                log.warn("图片删除失败: {}", oldPath);
             }
+        } catch (IllegalArgumentException e) {
+            log.warn("拒绝删除上传目录之外的文件: {}", oldPath);
+        } catch (IOException e) {
+            log.error("图片删除失败: {}", oldPath, e);
         }
     }
 

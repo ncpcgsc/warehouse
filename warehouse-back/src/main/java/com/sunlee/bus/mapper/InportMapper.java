@@ -18,6 +18,11 @@ import java.util.Map;
  */
 public interface InportMapper extends BaseMapper<Inport> {
 
+    /** v1.8.72 / P1-5：恢复指定前缀+分钟下已有最大单据号，供重启后续号。 */
+    @Select("SELECT id FROM bus_inport WHERE id LIKE CONCAT(#{prefix}, '%') "
+            + "ORDER BY CHAR_LENGTH(id) DESC, id DESC LIMIT 1")
+    String maxIdByPrefix(@Param("prefix") String prefix);
+
     /**
      * 行级排他锁查询进货单（{@code SELECT ... FOR UPDATE}）。
      *

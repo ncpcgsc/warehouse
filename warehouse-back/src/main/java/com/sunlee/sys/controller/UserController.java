@@ -398,28 +398,13 @@ public class UserController {
         userVo.setType(existing.getType());
         userVo.setAvailable(existing.getAvailable());
         userVo.setPwd(null);
-        //用户头像不是默认图片
-        if (!(userVo.getImgpath()!=null&&userVo.getImgpath().equals(Constast.DEFAULT_IMG_GOODS))){
-            // v1.5.1: imgpath 为 null 时外层条件为 true 会进入本分支，原写法直接 endsWith 触发 NPE
-            if (userVo.getImgpath() != null && userVo.getImgpath().endsWith("_temp")){
-                String newName = AppFileUtils.renameFile(userVo.getImgpath());
-                userVo.setImgpath(newName);
-                //删除原先的图片
-                User oldUser = userService.getById(userVo.getId());
-                if (oldUser != null) {
-                    String oldPath = oldUser.getImgpath();
-                    AppFileUtils.removeFileByPath(oldPath);
-                }
-                //获取存储在session中的user并重新设置user中的图片地址
-                User user = WebUtils.currentUserOrNull();
-                if (user != null) {
-                    user.setImgpath(newName);
-                    //重新设置user
-                    WebUtils.getSession().setAttribute("user", user);
-                }
-            }
+        // v1.8.72 / P1-1：头像重命名与旧头像删除下沉到 Service，提交后执行。
+        userService.updateUserInfo(userVo);
+        User user = WebUtils.currentUserOrNull();
+        if (user != null) {
+            user.setImgpath(userVo.getImgpath());
+            WebUtils.getSession().setAttribute("user", user);
         }
-        userService.updateById(userVo);
         return ResultObj.UPDATE_SUCCESS;
     }
 

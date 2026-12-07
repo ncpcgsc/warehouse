@@ -1,7 +1,6 @@
 package com.sunlee.bus.controller;
 
 import lombok.extern.slf4j.Slf4j;
-import java.math.BigDecimal;
 
 import com.sunlee.bus.support.NameFillSupport;
 import com.sunlee.sys.common.CollectUtils;
@@ -16,7 +15,6 @@ import com.sunlee.bus.support.GoodsImportSupport;
 import com.sunlee.bus.support.GoodsStatsSupport;
 import com.sunlee.bus.support.GoodsValidationSupport;
 import com.sunlee.bus.vo.GoodsVo;
-import com.sunlee.sys.common.AppFileUtils;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
 import com.sunlee.sys.common.OpLog;
@@ -126,13 +124,6 @@ public class GoodsController {
     @OpLog(module = "商品管理", type = "添加", desc = "添加商品")
     @PostMapping("addGoods")
     public ResultObj addGoods(@RequestBody GoodsVo goodsVo){
-        if (goodsVo.getGoodsimg()!=null&&goodsVo.getGoodsimg().endsWith("_temp")){
-            String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
-            goodsVo.setGoodsimg(newName);
-        }
-        //库存由进货和销售决定，新增商品时库存默认为0
-        goodsVo.setNumber(BigDecimal.ZERO);
-        goodsVo.setAvailable(Constast.AVAILABLE_TRUE);
         // v1.8.60 / STRUCT-01：产品编码生成 + 去重 + 已删占用校验（原与修改接口逐字重复）已抽到支撑类
         String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, null);
         if (codeInvalid != null) {
@@ -143,7 +134,7 @@ public class GoodsController {
         if (invalid != null) {
             return new ResultObj(Constast.ERROR, invalid);
         }
-        goodsService.save(goodsVo);
+        goodsService.saveGoods(goodsVo);
         // 操作日志由 @OpLog AOP 自动记录
         return ResultObj.ADD_SUCCESS;
     }
@@ -179,18 +170,7 @@ public class GoodsController {
         if (existing == null) {
             return new ResultObj(Constast.ERROR, "商品不存在或已被删除");
         }
-        //商品图片不是默认图片且是临时文件
-        if (goodsVo.getGoodsimg()!=null
-                && !goodsVo.getGoodsimg().equals(Constast.DEFAULT_IMG_GOODS)
-                && goodsVo.getGoodsimg().endsWith("_temp")){
-            String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
-            goodsVo.setGoodsimg(newName);
-            //删除原先的图片
-            String oldPath = existing.getGoodsimg();
-            AppFileUtils.removeFileByPath(oldPath);
-        }
-        //库存由进货和销售决定，编辑商品时保留原库存值
-        goodsVo.setNumber(existing.getNumber());
+        // v1.8.72 / P1-1：图片重命名/删除全部下沉到 Service，并在事务提交后执行。
         // v1.8.60 / STRUCT-01：与新增接口共用同一份编码生成/去重/已删占用校验
         String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, goodsVo.getId());
         if (codeInvalid != null) {
@@ -201,7 +181,7 @@ public class GoodsController {
         if (invalid != null) {
             return new ResultObj(Constast.ERROR, invalid);
         }
-        goodsService.updateById(goodsVo);
+        goodsService.updateGoods(goodsVo);
         // 操作日志由 @OpLog AOP 自动记录
         return ResultObj.UPDATE_SUCCESS;
     }
@@ -255,7 +235,7 @@ public class GoodsController {
      */
     @OpLog(module = "商品管理", type = "删除", desc = "删除商品")
     @PostMapping("deleteGoods")
-    public ResultObj deleteGoods(Integer id,String goodsimg){
+    public ResultObj deleteGoods(Integer id){
         // 输入校验：id 为必填，缺失时快速失败
         if (id == null) {
             return new ResultObj(Constast.ERROR, "参数不完整：商品ID不能为空");
@@ -264,7 +244,6 @@ public class GoodsController {
         // 原实现在守卫校验前就删除图片文件——守卫拒绝（商品被引用）时图片已不可恢复，
         // 商品记录却仍在，页面图片永久丢失。
         goodsService.deleteGoodsById(id);
-        AppFileUtils.removeFileByPath(goodsimg);
         // 操作日志由 @OpLog AOP 自动记录
         return ResultObj.DELETE_SUCCESS;
     }

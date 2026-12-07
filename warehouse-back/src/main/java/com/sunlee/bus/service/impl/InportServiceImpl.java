@@ -3,6 +3,7 @@ package com.sunlee.bus.service.impl;
 
 import com.sunlee.bus.support.DeadlockRetry;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -134,7 +135,8 @@ public class InportServiceImpl extends ServiceImpl<InportMapper, Inport> impleme
         // v1.7.3：单据 ID 改业务编码（RK + yyyyMMddHHmmss + 秒内序号），落库前生成；
         // 历史 id 为自增数字字符串，varchar 列内两段格式共存
         if (entity.getId() == null || entity.getId().isBlank()) {
-            entity.setId(BusNoGenerator.next(BusNoGenerator.PREFIX_INPORT));
+            entity.setId(BusNoGenerator.next(BusNoGenerator.PREFIX_INPORT, Clock.systemDefaultZone(),
+                    key -> BusNoGenerator.parseSequence(baseMapper.maxIdByPrefix(key), key)));
         }
         // v1.8.33：所属月份 —— 显式值优先，为空则由入库时间推导。
         // 推导不出（时间也为 null）时明确拒绝：若兜底成"当前月"，该行会被归到另一个月份，
@@ -262,7 +264,7 @@ public class InportServiceImpl extends ServiceImpl<InportMapper, Inport> impleme
         Date inporttime = vo.getInporttime() != null ? vo.getInporttime() : new Date();
         String paytype = org.apache.commons.lang3.StringUtils.isNotBlank(vo.getPaytype())
                 ? vo.getPaytype() : PayTypeConst.DEFAULT;
-        String batchNo = BusNoGenerator.next(BusNoGenerator.PREFIX_INPORT_BATCH);
+        String batchNo = BusNoGenerator.nextBatch(BusNoGenerator.PREFIX_INPORT_BATCH);
         // v1.8.53 / C-02：同一事务内必须按 goodsId 升序取锁，避免与并发单据交叉持锁死锁。
         // 用「原始下标」遍历以保留「第 N 行」错误定位（排序后的序号不能冒充 Excel 行号）。
         java.util.List<Integer> lockOrder = GoodsLockOrder.ascendingIndices(items, InportBatchVo.Item::getGoodsid);

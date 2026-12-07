@@ -319,7 +319,7 @@ const handleQuickAddCategory = async (formData: any) => {
 const handleDelete = async (row: any) => {
   try {
     await ElMessageBox.confirm('确认删除该备品备件？', '提示', { type: 'warning' })
-    await deleteGoods(row.id, row.goodsimg)
+    await deleteGoods(row.id)
     ElMessage.success('删除成功')
     tableRef.value?.reload()
   } catch (e: any) {

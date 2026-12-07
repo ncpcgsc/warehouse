@@ -12,8 +12,8 @@ export function updateGoods(data: any) {
   return request.post('/goods/updateGoods', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
-export function deleteGoods(id: number, goodsimg: string) {
-  return request.post('/goods/deleteGoods', null, { params: { id, goodsimg } })
+export function deleteGoods(id: number) {
+  return request.post('/goods/deleteGoods', null, { params: { id } })
 }
 
 export function loadAllGoodsForSelect() {

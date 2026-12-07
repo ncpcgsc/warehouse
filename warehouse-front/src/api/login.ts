@@ -10,5 +10,5 @@ export function currentUser(config?: Record<string, any>) {
 }
 
 export function logout() {
-  return request.get('/login/logout')
+  return request.post('/login/logout')
 }

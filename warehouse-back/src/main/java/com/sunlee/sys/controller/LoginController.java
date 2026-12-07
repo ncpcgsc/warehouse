@@ -15,6 +15,8 @@ import com.sunlee.sys.service.IUserService;
 import com.sunlee.sys.service.LoginAttemptGuard;
 import com.sunlee.sys.vo.UserVo;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.*;
@@ -79,7 +81,7 @@ public class LoginController {
     @Autowired
     private LoginAttemptGuard loginAttemptGuard;
 
-    @RequestMapping("login")
+    @PostMapping("login")
     public ResultObj login(UserVo userVo) {
         // v1.5.1: 入口判空——pwd 为 null 时旧 MD5 分支 getBytes NPE，被 catch 重抛后冒泡成
         // "系统繁忙"而非"用户名或密码错误"；空登录名/密码本就应判登录失败
@@ -148,7 +150,7 @@ public class LoginController {
     /**
      * 获取当前登录用户信息、菜单树、权限列表
      */
-    @RequestMapping("currentUser")
+    @GetMapping("currentUser")
     public Map<String, Object> currentUser() {
         Map<String, Object> map = new HashMap<>();
         if (!StpUtil.isLogin()) {
@@ -207,7 +209,7 @@ public class LoginController {
     /**
      * 退出登录
      */
-    @RequestMapping("logout")
+    @PostMapping("logout")
     public ResultObj logout() {
         StpUtil.logout();
         return new ResultObj(Constast.OK, "退出成功");

@@ -85,7 +85,28 @@ public class FileController {
             throw new BusinessException("仅支持上传图片文件（jpg/jpeg/png/gif/bmp/webp）");
         }
 
-        // 3. 根据旧的文件名生成新的文件名
+        // 4. v1.8.72 / P1-4：扩展名白名单不能证明内容是真图片，落盘前校验文件头。
+        try (InputStream raw = mf.getInputStream()) {
+            byte[] head = new byte[12];
+            // InputStream.read(byte[]) 允许短读；必须循环读满 12 字节，
+            // 否则合法图片在分片输入流（MockMultipartFile / 网络流）上会被误判。
+            int len = 0;
+            while (len < head.length) {
+                int n = raw.read(head, len, head.length - len);
+                if (n < 0) {
+                    break;
+                }
+                len += n;
+            }
+            if (!isImageMagicValid(head, len, ext)) {
+                throw new BusinessException("文件内容与图片扩展名不符，请上传真实的图片文件");
+            }
+        } catch (IOException e) {
+            log.error("读取上传文件头失败: {}", oldName, e);
+            throw new BusinessException("文件读取失败，请重试");
+        }
+
+        // 5. 根据旧的文件名生成新的文件名
         String newName = AppFileUtils.createNewFileName(oldName);
         // 4. 得到当前日期的字符串
         String dirName = DateUtil.format(new Date(), "yyyy-MM-dd");
@@ -108,6 +129,33 @@ public class FileController {
         Map<String, Object> map = new HashMap<>();
         map.put("path", dirName + "/" + newName + "_temp");
         return map;
+    }
+
+    /**
+     * 图片文件头校验（v1.8.72 / P1-4）。
+     *
+     * <p>与 Excel 魔数校验同一思路：白名单后缀只能过滤“名字”，不能过滤“内容”。
+     * 这里只做格式识别，不尝试解码完整图片，避免在上传阶段引入图像库。
+     */
+    static boolean isImageMagicValid(byte[] head, int len, String ext) {
+        if (head == null || ext == null) {
+            return false;
+        }
+        return switch (ext.toLowerCase()) {
+            case ".jpg", ".jpeg" -> len >= 3
+                    && (head[0] & 0xff) == 0xff && (head[1] & 0xff) == 0xd8 && (head[2] & 0xff) == 0xff;
+            case ".png" -> len >= 8
+                    && (head[0] & 0xff) == 0x89 && head[1] == 0x50 && head[2] == 0x4e && head[3] == 0x47
+                    && head[4] == 0x0d && head[5] == 0x0a && head[6] == 0x1a && head[7] == 0x0a;
+            case ".gif" -> len >= 6
+                    && ((head[0] == 'G' && head[1] == 'I' && head[2] == 'F' && head[3] == '8'
+                         && (head[4] == '7' || head[4] == '9') && head[5] == 'a'));
+            case ".bmp" -> len >= 2 && head[0] == 'B' && head[1] == 'M';
+            case ".webp" -> len >= 12
+                    && head[0] == 'R' && head[1] == 'I' && head[2] == 'F' && head[3] == 'F'
+                    && head[8] == 'W' && head[9] == 'E' && head[10] == 'B' && head[11] == 'P';
+            default -> false;
+        };
     }
 
     /**
