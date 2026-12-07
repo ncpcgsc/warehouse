@@ -15,6 +15,7 @@ import com.sunlee.sys.common.ExcelUtils;
 import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import cn.hutool.poi.excel.ExcelUtil;
 import cn.hutool.poi.excel.ExcelWriter;
@@ -150,52 +151,46 @@ public class InventorySnapshotController {
      * ② 前端二次确认并回显行数与总金额；
      * ③ 删除动作写操作日志（Service 层 log.info）。
      */
-    @RequestMapping("deleteSnapshot")
+    @PostMapping("deleteSnapshot")
     public ResultObj deleteSnapshot(String snapshotDate) {
-        try {
-            if (snapshotDate == null || snapshotDate.trim().isEmpty()) {
-                return new ResultObj(Constast.ERROR, "快照日期不能为空");
-            }
-            // 输入校验与 generateSnapshot 同口径：varchar(20) 列不校验会落脏数据
-            DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
-            String date = LocalDate.parse(snapshotDate.trim(), fmt).format(fmt);
-            long deleted = inventorySnapshotService.deleteSnapshotByDate(date);
-            return new ResultObj(200, "已删除 " + date + " 的库存快照（" + deleted + " 行）");
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (java.time.format.DateTimeParseException e) {
-            // 与 generateSnapshot 同口径：非法日期给可读提示，而非裸解析异常
-            return new ResultObj(Constast.ERROR, "快照日期格式不正确，应为 yyyy-MM-dd");
-        } catch (Exception e) {
-            log.error("删除库存快照失败", e);
-            return new ResultObj(500, "删除库存快照失败: " + e.getMessage());
+        if (snapshotDate == null || snapshotDate.trim().isEmpty()) {
+            return new ResultObj(Constast.ERROR, "快照日期不能为空");
         }
+        // 输入校验与 generateSnapshot 同口径：varchar(20) 列不校验会落脏数据
+        String date = normalizeSnapshotDate(snapshotDate);
+        long deleted = inventorySnapshotService.deleteSnapshotByDate(date);
+        return new ResultObj(200, "已删除 " + date + " 的库存快照（" + deleted + " 行）");
     }
 
     @RequestMapping("generateSnapshot")
     public ResultObj generateSnapshot(String snapshotDate) {
+        if (snapshotDate == null || snapshotDate.isEmpty()) {
+            snapshotDate = LocalDate.now(clock).format(DateTimeFormatter.ISO_LOCAL_DATE);
+        } else {
+            // 输入校验：snapshot_date 为 varchar(20)，不校验会把 "abc"/超长串直接落库，
+            // 导致后续按日期筛选、导出文件名全部不可用（静默脏数据）。
+            snapshotDate = normalizeSnapshotDate(snapshotDate);
+        }
+        inventorySnapshotService.generateMonthlySnapshot(snapshotDate);
+        return new ResultObj(200, "库存快照生成成功");
+    }
+
+    /**
+     * 快照日期规范化：严格按 ISO_LOCAL_DATE 解析后再格式化回字符串。
+     *
+     * <p>v1.8.70 / P1-1：解析失败改抛 {@link IllegalArgumentException}，由
+     * {@code GlobalExceptionHandler#handleIllegalArgumentOrState} 翻译为 HTTP 400 + 可读文案
+     * （v1.8.48 E3 口径：把「你的输入不对」和「系统坏了」区分开）。
+     * 改造前 deleteSnapshot 的兜底返回 {@code new ResultObj(500, "...: " + e.getMessage())}，
+     * 既泄露内部消息，code 又不是 -1 —— 前端 request.ts 只对 code === -1 判失败，
+     * 因此该分支实际上会被当成成功响应，属实打实的缺陷。
+     */
+    private static String normalizeSnapshotDate(String raw) {
+        DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
         try {
-            if (snapshotDate == null || snapshotDate.isEmpty()) {
-                snapshotDate = LocalDate.now(clock).format(DateTimeFormatter.ISO_LOCAL_DATE);
-            } else {
-                // 输入校验：snapshot_date 为 varchar(20)，不校验会把 "abc"/超长串直接落库，
-                // 导致后续按日期筛选、导出文件名全部不可用（静默脏数据）。
-                DateTimeFormatter fmt = DateTimeFormatter.ISO_LOCAL_DATE;
-                try {
-                    snapshotDate = LocalDate.parse(snapshotDate.trim(), fmt).format(fmt);
-                } catch (Exception ex) {
-                    return new ResultObj(Constast.ERROR, "快照日期格式不正确，应为 yyyy-MM-dd");
-                }
-            }
-            inventorySnapshotService.generateMonthlySnapshot(snapshotDate);
-            return new ResultObj(200, "库存快照生成成功");
-        } catch (BusinessException be) {
-            // v1.8.38 L5：generateMonthlySnapshot 的业务校验（如当月快照已存在）穿透到全局，
-            // 不再被 catch(Exception) 吞成泄露内部消息的「生成失败: xxx」
-            throw be;
-        } catch (Exception e) {
-            log.error("生成库存快照失败", e);
-            return new ResultObj(500, "库存快照生成失败，请稍后重试");
+            return LocalDate.parse(raw.trim(), fmt).format(fmt);
+        } catch (java.time.format.DateTimeParseException e) {
+            throw new IllegalArgumentException("快照日期格式不正确，应为 yyyy-MM-dd");
         }
     }
 

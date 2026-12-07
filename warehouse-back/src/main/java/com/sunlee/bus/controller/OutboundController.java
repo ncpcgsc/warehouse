@@ -31,6 +31,7 @@ import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import cn.hutool.poi.excel.ExcelUtil;
 import cn.hutool.poi.excel.ExcelWriter;
@@ -117,7 +118,7 @@ public class OutboundController {
      * @param outboundVo
      * @return
      */
-    @RequestMapping("addOutbound")
+    @PostMapping("addOutbound")
     public ResultObj addSales(@RequestBody OutboundVo outboundVo){
         //获得当前系统用户
         User user = WebUtils.currentUserOrNull();
@@ -164,7 +165,7 @@ public class OutboundController {
      * 服务层在同一事务内逐行复用既有 save 校验与 adjustStock 扣减，任一行失败整批回滚。
      * 权限沿用 outbound:create（"addOutboundBatch" 含 "add" 由通用关键词推导，无需新增权限码）。
      */
-    @RequestMapping("addOutboundBatch")
+    @PostMapping("addOutboundBatch")
     public Map<String, Object> addOutboundBatch(@RequestBody OutboundBatchVo vo) {
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";
@@ -211,7 +212,7 @@ public class OutboundController {
      * @param outboundVo
      * @return
      */
-    @RequestMapping("updateOutbound")
+    @PostMapping("updateOutbound")
     public ResultObj updateSales(@RequestBody OutboundVo outboundVo){
         // v1.8.5（QA 第三轮 F9）：与 addOutbound 对齐——未传才用默认价兜底。
         // v1.8.58：默认价改为加权平均入库价，避免档案价为 NULL 时改单把售价清空。
@@ -232,7 +233,7 @@ public class OutboundController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteOutbound")
+    @PostMapping("deleteOutbound")
     public ResultObj deleteSales(String id){
         outboundService.deleteSales(id);
         User user = WebUtils.currentUserOrNull();
@@ -310,7 +311,7 @@ public class OutboundController {
      *   3) 行数/月份上限兜底；
      *   4) 调用 Service 落库并包装响应。
      */
-    @RequestMapping("importOutbound")
+    @PostMapping("importOutbound")
     public Map<String, Object> importSales(@RequestParam("file") MultipartFile file) {
         Map<String, Object> result = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();

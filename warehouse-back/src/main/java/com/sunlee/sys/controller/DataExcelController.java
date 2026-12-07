@@ -11,6 +11,7 @@ import com.sunlee.sys.service.OneTimeCodeService;
 import com.sunlee.sys.service.PasswordVerifyService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -90,7 +91,7 @@ public class DataExcelController {
      * 生成导入计划（第一道闸门）：校验登录密码后签发一次性确认码。
      * 与 purge/restore 一致，确认码只在服务端生成并由执行端点消费，不能由前端自证。
      */
-    @RequestMapping("import-plan")
+    @PostMapping("import-plan")
     public ResultObj importPlan(String password) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据导入");
@@ -117,7 +118,7 @@ public class DataExcelController {
      * 从固定路径读取 Excel 并<b>覆盖</b>写入系统（破坏性操作）。
      * 执行前必须消费一次性确认码；导入前自动生成 SQL 快照，失败即中止，不产生脏数据。
      */
-    @RequestMapping("import")
+    @PostMapping("import")
     public ResultObj importData(String code) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据导入");

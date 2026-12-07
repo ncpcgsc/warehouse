@@ -26,6 +26,7 @@ import com.sunlee.sys.entity.User;
 import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.Collections;
 import java.util.Date;
@@ -71,19 +72,12 @@ public class OutboundReturnController {
      * @param remark    备注
      * @return
      */
-    @RequestMapping("addOutboundReturn")
+    @PostMapping("addOutboundReturn")
     public ResultObj addOutboundReturn(String id,BigDecimal number,String remark){
-        try {
-            outboundReturnService.addOutboundReturn(id,number,remark);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("添加", "部门退库", "部门退库回仓, 销售单ID=" + id + ", 数量=" + number, user != null ? user.getName() : "未知用户");
-            return ResultObj.BACKINPORT_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("操作退库记录失败", e);
-            return ResultObj.BACKINPORT_ERROR;
-        }
+        outboundReturnService.addOutboundReturn(id,number,remark);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("添加", "部门退库", "部门退库回仓, 销售单ID=" + id + ", 数量=" + number, user != null ? user.getName() : "未知用户");
+        return ResultObj.BACKINPORT_SUCCESS;
     }
 
     /**

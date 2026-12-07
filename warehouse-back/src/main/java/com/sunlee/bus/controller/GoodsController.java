@@ -27,6 +27,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -123,36 +124,28 @@ public class GoodsController {
      * @return
      */
     @OpLog(module = "商品管理", type = "添加", desc = "添加商品")
-    @RequestMapping("addGoods")
+    @PostMapping("addGoods")
     public ResultObj addGoods(@RequestBody GoodsVo goodsVo){
-        try {
-            if (goodsVo.getGoodsimg()!=null&&goodsVo.getGoodsimg().endsWith("_temp")){
-                String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
-                goodsVo.setGoodsimg(newName);
-            }
-            //库存由进货和销售决定，新增商品时库存默认为0
-            goodsVo.setNumber(BigDecimal.ZERO);
-            goodsVo.setAvailable(Constast.AVAILABLE_TRUE);
-            // v1.8.60 / STRUCT-01：产品编码生成 + 去重 + 已删占用校验（原与修改接口逐字重复）已抽到支撑类
-            String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, null);
-            if (codeInvalid != null) {
-                return new ResultObj(Constast.ERROR, codeInvalid);
-            }
-            // v1.7.3：新增校验（实测空名称/负价格/空价格/不存在分类均被接受并落库）
-            String invalid = goodsValidationSupport.validateFields(goodsVo);
-            if (invalid != null) {
-                return new ResultObj(Constast.ERROR, invalid);
-            }
-            goodsService.save(goodsVo);
-            // 操作日志由 @OpLog AOP 自动记录
-            return ResultObj.ADD_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「添加失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作商品失败", e);
-            return ResultObj.ADD_ERROR;
+        if (goodsVo.getGoodsimg()!=null&&goodsVo.getGoodsimg().endsWith("_temp")){
+            String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
+            goodsVo.setGoodsimg(newName);
         }
+        //库存由进货和销售决定，新增商品时库存默认为0
+        goodsVo.setNumber(BigDecimal.ZERO);
+        goodsVo.setAvailable(Constast.AVAILABLE_TRUE);
+        // v1.8.60 / STRUCT-01：产品编码生成 + 去重 + 已删占用校验（原与修改接口逐字重复）已抽到支撑类
+        String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, null);
+        if (codeInvalid != null) {
+            return new ResultObj(Constast.ERROR, codeInvalid);
+        }
+        // v1.7.3：新增校验（实测空名称/负价格/空价格/不存在分类均被接受并落库）
+        String invalid = goodsValidationSupport.validateFields(goodsVo);
+        if (invalid != null) {
+            return new ResultObj(Constast.ERROR, invalid);
+        }
+        goodsService.save(goodsVo);
+        // 操作日志由 @OpLog AOP 自动记录
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -178,47 +171,39 @@ public class GoodsController {
      * @return
      */
     @OpLog(module = "商品管理", type = "修改", desc = "修改商品")
-    @RequestMapping("updateGoods")
+    @PostMapping("updateGoods")
     public ResultObj updateGoods(@RequestBody GoodsVo goodsVo){
-        try {
-            // v1.8.5（QA 第三轮 F1）：目标必须存在（原实现幽灵 id 影响 0 行仍返回"修改成功"），
-            // 且必须在任何图片副作用之前判断，避免无效请求动到磁盘文件。
-            Goods existing = goodsService.getById(goodsVo.getId());
-            if (existing == null) {
-                return new ResultObj(Constast.ERROR, "商品不存在或已被删除");
-            }
-            //商品图片不是默认图片且是临时文件
-            if (goodsVo.getGoodsimg()!=null
-                    && !goodsVo.getGoodsimg().equals(Constast.DEFAULT_IMG_GOODS)
-                    && goodsVo.getGoodsimg().endsWith("_temp")){
-                String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
-                goodsVo.setGoodsimg(newName);
-                //删除原先的图片
-                String oldPath = existing.getGoodsimg();
-                AppFileUtils.removeFileByPath(oldPath);
-            }
-            //库存由进货和销售决定，编辑商品时保留原库存值
-            goodsVo.setNumber(existing.getNumber());
-            // v1.8.60 / STRUCT-01：与新增接口共用同一份编码生成/去重/已删占用校验
-            String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, goodsVo.getId());
-            if (codeInvalid != null) {
-                return new ResultObj(Constast.ERROR, codeInvalid);
-            }
-            // v1.7.3：修改同样校验关键字段（改单不能把名称/价格改成非法值）
-            String invalid = goodsValidationSupport.validateFields(goodsVo);
-            if (invalid != null) {
-                return new ResultObj(Constast.ERROR, invalid);
-            }
-            goodsService.updateById(goodsVo);
-            // 操作日志由 @OpLog AOP 自动记录
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「修改失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作商品失败", e);
-            return ResultObj.UPDATE_ERROR;
+        // v1.8.5（QA 第三轮 F1）：目标必须存在（原实现幽灵 id 影响 0 行仍返回"修改成功"），
+        // 且必须在任何图片副作用之前判断，避免无效请求动到磁盘文件。
+        Goods existing = goodsService.getById(goodsVo.getId());
+        if (existing == null) {
+            return new ResultObj(Constast.ERROR, "商品不存在或已被删除");
         }
+        //商品图片不是默认图片且是临时文件
+        if (goodsVo.getGoodsimg()!=null
+                && !goodsVo.getGoodsimg().equals(Constast.DEFAULT_IMG_GOODS)
+                && goodsVo.getGoodsimg().endsWith("_temp")){
+            String newName = AppFileUtils.renameFile(goodsVo.getGoodsimg());
+            goodsVo.setGoodsimg(newName);
+            //删除原先的图片
+            String oldPath = existing.getGoodsimg();
+            AppFileUtils.removeFileByPath(oldPath);
+        }
+        //库存由进货和销售决定，编辑商品时保留原库存值
+        goodsVo.setNumber(existing.getNumber());
+        // v1.8.60 / STRUCT-01：与新增接口共用同一份编码生成/去重/已删占用校验
+        String codeInvalid = goodsValidationSupport.resolveAndCheckProductCode(goodsVo, goodsVo.getId());
+        if (codeInvalid != null) {
+            return new ResultObj(Constast.ERROR, codeInvalid);
+        }
+        // v1.7.3：修改同样校验关键字段（改单不能把名称/价格改成非法值）
+        String invalid = goodsValidationSupport.validateFields(goodsVo);
+        if (invalid != null) {
+            return new ResultObj(Constast.ERROR, invalid);
+        }
+        goodsService.updateById(goodsVo);
+        // 操作日志由 @OpLog AOP 自动记录
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -234,7 +219,7 @@ public class GoodsController {
      * @param available 状态 1上架 0下架
      * @return
      */
-    @RequestMapping("updateGoodsAvailable")
+    @PostMapping("updateGoodsAvailable")
     public ResultObj updateGoodsAvailable(Integer id,Integer available){
         // 输入校验：id 与 available 均为必填，缺失时快速失败，避免后续 available.equals(...) 触发 NPE
         if (id == null || available == null) {
@@ -247,28 +232,20 @@ public class GoodsController {
             return new ResultObj(Constast.ERROR,
                     "上下架状态不合法：" + available + "（仅支持 1=上架 / 0=下架）");
         }
-        try {
-            Goods oldGoods = goodsService.getById(id);
-            if (oldGoods == null) {
-                return new ResultObj(Constast.ERROR, "商品不存在");
-            }
-            Goods goods = new Goods();
-            goods.setId(id);
-            goods.setAvailable(available);
-            goodsService.updateById(goods);
-            User user = WebUtils.currentUserOrNull();
-            // 常量前置比较（null-safe），并提取局部变量消除原实现中重复两次的三元计算
-            boolean onSale = Constast.AVAILABLE_TRUE.equals(available);
-            String action = onSale ? "上架" : "下架";
-            operationLogService.record(action, "商品管理", action + "商品: " + oldGoods.getGoodsname(), user != null ? user.getName() : "未知用户");
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「修改失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作商品失败", e);
-            return ResultObj.UPDATE_ERROR;
+        Goods oldGoods = goodsService.getById(id);
+        if (oldGoods == null) {
+            return new ResultObj(Constast.ERROR, "商品不存在");
         }
+        Goods goods = new Goods();
+        goods.setId(id);
+        goods.setAvailable(available);
+        goodsService.updateById(goods);
+        User user = WebUtils.currentUserOrNull();
+        // 常量前置比较（null-safe），并提取局部变量消除原实现中重复两次的三元计算
+        boolean onSale = Constast.AVAILABLE_TRUE.equals(available);
+        String action = onSale ? "上架" : "下架";
+        operationLogService.record(action, "商品管理", action + "商品: " + oldGoods.getGoodsname(), user != null ? user.getName() : "未知用户");
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -277,28 +254,19 @@ public class GoodsController {
      * @return
      */
     @OpLog(module = "商品管理", type = "删除", desc = "删除商品")
-    @RequestMapping("deleteGoods")
+    @PostMapping("deleteGoods")
     public ResultObj deleteGoods(Integer id,String goodsimg){
         // 输入校验：id 为必填，缺失时快速失败
         if (id == null) {
             return new ResultObj(Constast.ERROR, "参数不完整：商品ID不能为空");
         }
-        try {
-            // v1.8.5（QA 第三轮·静态审查 S2）：图片删除移到删除守卫成功之后。
-            // 原实现在守卫校验前就删除图片文件——守卫拒绝（商品被引用）时图片已不可恢复，
-            // 商品记录却仍在，页面图片永久丢失。
-            goodsService.deleteGoodsById(id);
-            AppFileUtils.removeFileByPath(goodsimg);
-            // 操作日志由 @OpLog AOP 自动记录
-            return ResultObj.DELETE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException e) {
-            // v1.5.1: 业务校验（存在引用数据）直接回显可读原因（与 deleteCategory 同一处理），
-            // 避免被统一兜底吞成笼统的"删除失败"
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("删除商品失败", e);
-            return ResultObj.DELETE_ERROR;
-        }
+        // v1.8.5（QA 第三轮·静态审查 S2）：图片删除移到删除守卫成功之后。
+        // 原实现在守卫校验前就删除图片文件——守卫拒绝（商品被引用）时图片已不可恢复，
+        // 商品记录却仍在，页面图片永久丢失。
+        goodsService.deleteGoodsById(id);
+        AppFileUtils.removeFileByPath(goodsimg);
+        // 操作日志由 @OpLog AOP 自动记录
+        return ResultObj.DELETE_SUCCESS;
     }
 
     /**
@@ -416,29 +384,21 @@ public class GoodsController {
      * 失败行不影响成功行入库（校验与落库逻辑已抽到 GoodsImportSupport）。
      * @param body {rows: [[名称,编码,分类,供应商,单价,库存,单位,规格], ...]}
      */
-    @RequestMapping("importGoods")
+    @PostMapping("importGoods")
     public ResultObj importGoods(@RequestBody Map<String, Object> body) {
-        try {
-            @SuppressWarnings("unchecked")
-            List<List<String>> rows = (List<List<String>>) body.get("rows");
-            if (rows == null || rows.isEmpty()) {
-                return new ResultObj(Constast.ERROR, "没有可导入的数据");
-            }
-            User user = WebUtils.currentUserOrNull();
-            String operator = user != null ? user.getName() : "未知用户";
-            Map<String, Object> data = goodsImportSupport.importRows(rows, operator);
-            int success = (Integer) data.get("success");
-            int fail = (Integer) data.get("fail");
-            ResultObj result = new ResultObj(Constast.OK, "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
-            result.setData(data);
-            return result;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：导入整体业务失败回显可读原因，不再被 catch(Exception) 吞成泄露内部消息
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("商品导入失败", e);
-            return new ResultObj(Constast.ERROR, "导入失败，请稍后重试");
+        @SuppressWarnings("unchecked")
+        List<List<String>> rows = (List<List<String>>) body.get("rows");
+        if (rows == null || rows.isEmpty()) {
+            return new ResultObj(Constast.ERROR, "没有可导入的数据");
         }
+        User user = WebUtils.currentUserOrNull();
+        String operator = user != null ? user.getName() : "未知用户";
+        Map<String, Object> data = goodsImportSupport.importRows(rows, operator);
+        int success = (Integer) data.get("success");
+        int fail = (Integer) data.get("fail");
+        ResultObj result = new ResultObj(Constast.OK, "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
+        result.setData(data);
+        return result;
     }
 
     // v1.8.38 L1：categoryNameMap / providerNameMap / existingProductCodes / validateImportRow /

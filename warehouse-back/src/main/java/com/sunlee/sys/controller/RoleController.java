@@ -19,6 +19,7 @@ import com.sunlee.sys.vo.RoleVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.Date;
@@ -65,19 +66,11 @@ public class RoleController {
      * @param roleVo
      * @return
      */
-    @RequestMapping("addRole")
+    @PostMapping("addRole")
     public ResultObj addRole(RoleVo roleVo) {
-        try {
-            roleVo.setCreatetime(new Date());
-            roleService.save(roleVo);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        roleVo.setCreatetime(new Date());
+        roleService.save(roleVo);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -86,18 +79,10 @@ public class RoleController {
      * @param roleVo
      * @return
      */
-    @RequestMapping("updateRole")
+    @PostMapping("updateRole")
     public ResultObj updateRole(RoleVo roleVo) {
-        try {
-            roleService.updateById(roleVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        roleService.updateById(roleVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -106,28 +91,20 @@ public class RoleController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteRole")
+    @PostMapping("deleteRole")
     public ResultObj deleteRole(Integer id) {
-        try {
-            // v1.5.1: id 判空 + 在用校验。删除角色会级联解除所有用户的该角色关联
-            // （RoleServiceImpl.removeById 已级联清理两张关联表），有用户挂接时拒绝删除，
-            // 避免误删导致这些用户被静默失权
-            if (id == null) {
-                return new ResultObj(Constast.ERROR, "角色ID不能为空");
-            }
-            long userCount = roleService.countUserRoleByRid(id);
-            if (userCount > 0) {
-                return new ResultObj(Constast.ERROR, "该角色下存在 " + userCount + " 个用户，请先移除这些用户的角色关联后再删除");
-            }
-            this.roleService.removeById(id);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: id 判空 + 在用校验。删除角色会级联解除所有用户的该角色关联
+        // （RoleServiceImpl.removeById 已级联清理两张关联表），有用户挂接时拒绝删除，
+        // 避免误删导致这些用户被静默失权
+        if (id == null) {
+            return new ResultObj(Constast.ERROR, "角色ID不能为空");
         }
+        long userCount = roleService.countUserRoleByRid(id);
+        if (userCount > 0) {
+            return new ResultObj(Constast.ERROR, "该角色下存在 " + userCount + " 个用户，请先移除这些用户的角色关联后再删除");
+        }
+        this.roleService.removeById(id);
+        return ResultObj.DELETE_SUCCESS;
     }
 
     /**
@@ -177,18 +154,10 @@ public class RoleController {
      * @param ids
      * @return
      */
-    @RequestMapping("saveRolePermission")
+    @PostMapping("saveRolePermission")
     public ResultObj saveRolePermission(Integer rid, Integer[] ids) {
-        try {
-            roleService.saveRolePermission(rid, ids);
-            return ResultObj.DISPATCH_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DISPATCH_ERROR;
-        }
+        roleService.saveRolePermission(rid, ids);
+        return ResultObj.DISPATCH_SUCCESS;
 
     }
 

@@ -18,6 +18,7 @@ import com.sunlee.sys.vo.PermissionVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 
 import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
@@ -93,20 +94,12 @@ public class PermissionController {
      * @param permissionVo
      * @return
      */
-    @RequestMapping("addPermission")
+    @PostMapping("addPermission")
     public ResultObj addPermission(PermissionVo permissionVo){
-        try {
-            //设置添加类型为 permission
-            permissionVo.setType(Constast.TYPE_PERMISSION);
-            permissionService.save(permissionVo);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        //设置添加类型为 permission
+        permissionVo.setType(Constast.TYPE_PERMISSION);
+        permissionService.save(permissionVo);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -136,18 +129,10 @@ public class PermissionController {
      * @param permissionVo
      * @return
      */
-    @RequestMapping("updatePermission")
+    @PostMapping("updatePermission")
     public ResultObj updatePermission(PermissionVo permissionVo){
-        try {
-            permissionService.updateById(permissionVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        permissionService.updateById(permissionVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -174,28 +159,20 @@ public class PermissionController {
      * @param permissionVo
      * @return
      */
-    @RequestMapping("deletePermission")
+    @PostMapping("deletePermission")
     public ResultObj deletePermission(PermissionVo permissionVo){
-        try {
-            // v1.5.1: id 判空 + 子节点校验（与 deleteMenu 同一守卫）——删除有子节点的权限
-            // 会让子节点悬空成孤儿（前端只表现为空白列，属静默数据损坏）
-            if (permissionVo == null || permissionVo.getId() == null) {
-                return new ResultObj(Constast.ERROR, "权限ID不能为空");
-            }
-            QueryWrapper<Permission> childQw = new QueryWrapper<>();
-            childQw.eq("pid", permissionVo.getId());
-            if (permissionService.count(childQw) > 0) {
-                return new ResultObj(Constast.ERROR, "该权限下存在子权限，请先删除子权限后再删除本权限");
-            }
-            permissionService.removeById(permissionVo.getId());
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: id 判空 + 子节点校验（与 deleteMenu 同一守卫）——删除有子节点的权限
+        // 会让子节点悬空成孤儿（前端只表现为空白列，属静默数据损坏）
+        if (permissionVo == null || permissionVo.getId() == null) {
+            return new ResultObj(Constast.ERROR, "权限ID不能为空");
         }
+        QueryWrapper<Permission> childQw = new QueryWrapper<>();
+        childQw.eq("pid", permissionVo.getId());
+        if (permissionService.count(childQw) > 0) {
+            return new ResultObj(Constast.ERROR, "该权限下存在子权限，请先删除子权限后再删除本权限");
+        }
+        permissionService.removeById(permissionVo.getId());
+        return ResultObj.DELETE_SUCCESS;
     }
     
     

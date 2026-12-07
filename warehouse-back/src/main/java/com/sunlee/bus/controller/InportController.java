@@ -29,6 +29,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import cn.hutool.poi.excel.ExcelUtil;
 import cn.hutool.poi.excel.ExcelWriter;
@@ -101,7 +102,7 @@ public class InportController {
      * @param inportVo
      * @return
      */
-    @RequestMapping("addInport")
+    @PostMapping("addInport")
     public ResultObj addInport(@RequestBody InportVo inportVo){
         //获得当前系统用户
         User user = WebUtils.currentUserOrNull();
@@ -124,7 +125,7 @@ public class InportController {
      * v1.8.9 多商品入库：同一供应商一次性入库多种商品。
      * 整单事务：任一行校验失败整批回滚（含库存记账），返回批次号供前端汇总展示。
      */
-    @RequestMapping("addInportBatch")
+    @PostMapping("addInportBatch")
     public Map<String, Object> addInportBatch(@RequestBody InportBatchVo vo) {
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";
@@ -165,7 +166,7 @@ public class InportController {
      * @param inportVo
      * @return
      */
-    @RequestMapping("updateInport")
+    @PostMapping("updateInport")
     public ResultObj updateInport(@RequestBody InportVo inportVo){
         inportService.updateById(inportVo);
         User user = WebUtils.currentUserOrNull();
@@ -178,7 +179,7 @@ public class InportController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteInport")
+    @PostMapping("deleteInport")
     public ResultObj deleteInport(String id){
         inportService.deleteInport(id);
         User user = WebUtils.currentUserOrNull();
@@ -253,7 +254,7 @@ public class InportController {
      * <p>v1.8.42 L1：解析/校验/预查逻辑已抽到 {@link InportImportSupport}，Controller 仅负责
      * 接收文件、调用支撑类、处理事务回滚后的响应包装。
      */
-    @RequestMapping("importInport")
+    @PostMapping("importInport")
     public Map<String, Object> importInport(@RequestParam("file") MultipartFile file) {
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";

@@ -10,6 +10,7 @@ import com.sunlee.sys.entity.User;
 import com.sunlee.sys.service.BackupRestoreService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.ArrayList;
@@ -129,7 +130,7 @@ public class DataBackupController {
      * @param password 操作者本人登录密码
      * @param file     目标快照文件名（仅文件名）
      */
-    @RequestMapping("restore-plan")
+    @PostMapping("restore-plan")
     public ResultObj restorePlan(String password, String file) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可恢复数据");
@@ -146,7 +147,7 @@ public class DataBackupController {
      * @param file    目标快照文件名
      * @param ackRisk 目标快照被判定为「数据大幅缩水」时必须显式确认
      */
-    @RequestMapping("restore-execute")
+    @PostMapping("restore-execute")
     public ResultObj restoreExecute(String code, String file, Boolean ackRisk) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可恢复数据");
@@ -166,7 +167,7 @@ public class DataBackupController {
      * @param file    备份文件名（仅文件名，禁止路径）
      * @param ackRisk 是否已确认风险
      */
-    @RequestMapping("restore")
+    @PostMapping("restore")
     public ResultObj restore(String file, Boolean ackRisk) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅管理员可恢复数据");

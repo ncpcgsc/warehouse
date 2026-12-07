@@ -16,6 +16,7 @@ import com.sunlee.sys.vo.LoginfoVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -66,23 +67,15 @@ public class LoginfoController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteLoginfo")
+    @PostMapping("deleteLoginfo")
     public ResultObj deleteLoginfo(Integer id) {
-        try {
-            // v1.5.3: id 为 null 时 removeById 生成 id=NULL 条件删 0 行仍返回"删除成功"
-            //（与已修复的 batchDelete 同族），入口短路给出可读提示
-            if (id == null) {
-                return new ResultObj(Constast.ERROR, "请选择要删除的记录");
-            }
-            loginfoService.removeById(id);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.3: id 为 null 时 removeById 生成 id=NULL 条件删 0 行仍返回"删除成功"
+        //（与已修复的 batchDelete 同族），入口短路给出可读提示
+        if (id == null) {
+            return new ResultObj(Constast.ERROR, "请选择要删除的记录");
         }
+        loginfoService.removeById(id);
+        return ResultObj.DELETE_SUCCESS;
     }
 
     /**
@@ -93,24 +86,16 @@ public class LoginfoController {
      */
     @RequestMapping("batchDeleteLoginfo")
     public ResultObj batchDeleteLoginfo(LoginfoVo loginfoVo) {
-        try {
-            // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
-            if (loginfoVo.getIds() == null || loginfoVo.getIds().length == 0) {
-                return new ResultObj(Constast.ERROR, "请选择要删除的记录");
-            }
-            Collection<Serializable> idList = new ArrayList<Serializable>();
-            for (Integer id : loginfoVo.getIds()) {
-                idList.add(id);
-            }
-            this.loginfoService.removeByIds(idList);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
+        if (loginfoVo.getIds() == null || loginfoVo.getIds().length == 0) {
+            return new ResultObj(Constast.ERROR, "请选择要删除的记录");
         }
+        Collection<Serializable> idList = new ArrayList<Serializable>();
+        for (Integer id : loginfoVo.getIds()) {
+            idList.add(id);
+        }
+        this.loginfoService.removeByIds(idList);
+        return ResultObj.DELETE_SUCCESS;
     }
 
 }

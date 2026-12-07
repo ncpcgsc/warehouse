@@ -16,6 +16,7 @@ import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -60,51 +61,30 @@ public class StocktakingController {
     /**
      * 新建盘点单：快照当前全部在库商品的账面数量
      */
-    @RequestMapping("addStocktaking")
+    @PostMapping("addStocktaking")
     public ResultObj addStocktaking(@RequestBody Stocktaking stocktaking) {
-        try {
-            stocktakingService.saveStocktaking(stocktaking);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("发起盘点失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        stocktakingService.saveStocktaking(stocktaking);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
      * 录入/修改实盘数量（仅草稿状态允许）
      */
-    @RequestMapping("updateRealNumber")
+    @PostMapping("updateRealNumber")
     public ResultObj updateRealNumber(Integer id, Integer itemId, BigDecimal realNumber) {
-        try {
-            stocktakingService.updateRealNumber(id, itemId, realNumber,
-                    currentOperatorSupport.currentName("盘点人"));
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("录入实盘数量失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        stocktakingService.updateRealNumber(id, itemId, realNumber,
+                currentOperatorSupport.currentName("盘点人"));
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 未盘明细按账面数量填充（v1.7.1：「实盘数量默认为账面数量」）。
      * 仅填充未录入（realnumber IS NULL）的明细，已手工录入的行保持不动；仅草稿状态允许。
      */
-    @RequestMapping("updateRealNumberByBook")
+    @PostMapping("updateRealNumberByBook")
     public ResultObj updateRealNumberByBook(Integer id) {
-        try {
-            int filled = stocktakingService.fillRealByBook(id);
-            return new ResultObj(200, "已按账面数量填充实盘数 " + filled + " 条明细");
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("按账面数量填充实盘数失败", e);
-            return new ResultObj(Constast.ERROR, "填充实盘数量失败");
-        }
+        int filled = stocktakingService.fillRealByBook(id);
+        return new ResultObj(200, "已按账面数量填充实盘数 " + filled + " 条明细");
     }
 
     /**
@@ -112,31 +92,17 @@ public class StocktakingController {
      */
     @RequestMapping("submitStocktaking")
     public ResultObj submitStocktaking(Integer id) {
-        try {
-            stocktakingService.submitStocktaking(id, currentOperatorSupport.currentName("盘点人"));
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("提交盘点单失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        stocktakingService.submitStocktaking(id, currentOperatorSupport.currentName("盘点人"));
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 库管员审核：待审核 → 已审核（原子抢占），按盈亏差额原子调整库存
      */
-    @RequestMapping("auditStocktaking")
+    @PostMapping("auditStocktaking")
     public ResultObj auditStocktaking(Integer id) {
-        try {
-            stocktakingService.auditStocktaking(id, currentOperatorSupport.currentName("库管员"));
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("审核盘点单失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        stocktakingService.auditStocktaking(id, currentOperatorSupport.currentName("库管员"));
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -144,30 +110,16 @@ public class StocktakingController {
      */
     @RequestMapping("voidStocktaking")
     public ResultObj voidStocktaking(Integer id) {
-        try {
-            stocktakingService.voidStocktaking(id, currentOperatorSupport.currentName("库管员"));
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("作废盘点单失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        stocktakingService.voidStocktaking(id, currentOperatorSupport.currentName("库管员"));
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 删除盘点单（仅草稿状态可删）
      */
-    @RequestMapping("deleteStocktaking")
+    @PostMapping("deleteStocktaking")
     public ResultObj deleteStocktaking(Integer id) {
-        try {
-            stocktakingService.deleteStocktaking(id);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("删除盘点单失败", e);
-            return ResultObj.DELETE_ERROR;
-        }
+        stocktakingService.deleteStocktaking(id);
+        return ResultObj.DELETE_SUCCESS;
     }
 }

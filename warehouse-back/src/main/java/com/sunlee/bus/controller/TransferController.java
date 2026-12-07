@@ -14,6 +14,7 @@ import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -70,65 +71,37 @@ public class TransferController {
     /**
      * 发起调拨（含明细校验与落库）
      */
-    @RequestMapping("addTransfer")
+    @PostMapping("addTransfer")
     public ResultObj addTransfer(@RequestBody Transfer transfer) {
-        try {
-            transferService.saveTransfer(transfer);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("发起调拨失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        transferService.saveTransfer(transfer);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
      * 库管员审核执行（原子抢占，校验商品存在）
      */
-    @RequestMapping("executeTransfer")
+    @PostMapping("executeTransfer")
     public ResultObj executeTransfer(Integer id) {
-        try {
-            // 操作人经公共组件解析：无登录态（如并发重试的旁路请求）兜底为"库管员"
-            transferService.executeTransfer(id, currentOperatorSupport.currentName("库管员"));
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("审核执行调拨单失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        // 操作人经公共组件解析：无登录态（如并发重试的旁路请求）兜底为"库管员"
+        transferService.executeTransfer(id, currentOperatorSupport.currentName("库管员"));
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 库管员驳回（原子抢占）
      */
-    @RequestMapping("rejectTransfer")
+    @PostMapping("rejectTransfer")
     public ResultObj rejectTransfer(Integer id, String reason) {
-        try {
-            transferService.rejectTransfer(id, currentOperatorSupport.currentName("库管员"), reason);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("驳回调拨单失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        transferService.rejectTransfer(id, currentOperatorSupport.currentName("库管员"), reason);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 删除调拨单（仅待审核状态可删）
      */
-    @RequestMapping("deleteTransfer")
+    @PostMapping("deleteTransfer")
     public ResultObj deleteTransfer(Integer id) {
-        try {
-            transferService.deleteTransfer(id);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("删除调拨单失败", e);
-            return ResultObj.DELETE_ERROR;
-        }
+        transferService.deleteTransfer(id);
+        return ResultObj.DELETE_SUCCESS;
     }
 }

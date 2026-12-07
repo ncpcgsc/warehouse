@@ -16,6 +16,7 @@ import com.sunlee.sys.service.IUserService;
 import com.sunlee.sys.vo.DeptVo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.*;
 import com.sunlee.sys.exception.BusinessException;
@@ -90,19 +91,11 @@ public class DeptController {
      * @param deptVo
      * @return
      */
-    @RequestMapping("addDept")
+    @PostMapping("addDept")
     public ResultObj addDept(DeptVo deptVo){
-        try {
-            deptVo.setCreatetime(new Date());
-            deptService.save(deptVo);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        deptVo.setCreatetime(new Date());
+        deptService.save(deptVo);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -128,18 +121,10 @@ public class DeptController {
      * @param deptVo
      * @return
      */
-    @RequestMapping("updateDept")
+    @PostMapping("updateDept")
     public ResultObj updateDept(DeptVo deptVo){
-        try {
-            deptService.updateById(deptVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        deptService.updateById(deptVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -160,29 +145,21 @@ public class DeptController {
      * @param deptVo
      * @return
      */
-    @RequestMapping("deleteDept")
+    @PostMapping("deleteDept")
     public ResultObj deleteDept(DeptVo deptVo){
-        try {
-            // v1.5.1: id 判空 + 子部门/用户引用校验——删除后子部门与用户 deptid 悬空成孤儿
-            if (deptVo == null || deptVo.getId() == null) {
-                return new ResultObj(Constast.ERROR, "部门ID不能为空");
-            }
-            if (deptService.hasChildren(deptVo.getId())) {
-                return new ResultObj(Constast.ERROR, "该部门下存在子部门，请先删除子部门后再删除本部门");
-            }
-            long userCount = userService.countByDept(deptVo.getId());
-            if (userCount > 0) {
-                return new ResultObj(Constast.ERROR, "该部门下存在 " + userCount + " 个用户，请先将这些用户调整到其它部门后再删除");
-            }
-            deptService.removeById(deptVo.getId());
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: id 判空 + 子部门/用户引用校验——删除后子部门与用户 deptid 悬空成孤儿
+        if (deptVo == null || deptVo.getId() == null) {
+            return new ResultObj(Constast.ERROR, "部门ID不能为空");
         }
+        if (deptService.hasChildren(deptVo.getId())) {
+            return new ResultObj(Constast.ERROR, "该部门下存在子部门，请先删除子部门后再删除本部门");
+        }
+        long userCount = userService.countByDept(deptVo.getId());
+        if (userCount > 0) {
+            return new ResultObj(Constast.ERROR, "该部门下存在 " + userCount + " 个用户，请先将这些用户调整到其它部门后再删除");
+        }
+        deptService.removeById(deptVo.getId());
+        return ResultObj.DELETE_SUCCESS;
     }
 
 }

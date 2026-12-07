@@ -18,6 +18,7 @@ import com.sunlee.sys.vo.PermissionVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.*;
 import com.sunlee.sys.exception.BusinessException;
@@ -140,20 +141,12 @@ public class MenuController {
      * @param permissionVo
      * @return
      */
-    @RequestMapping("addMenu")
+    @PostMapping("addMenu")
     public ResultObj addMenu(PermissionVo permissionVo){
-        try {
-            //设置添加类型为 menu
-            permissionVo.setType(Constast.TYPE_MENU);
-            permissionService.save(permissionVo);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        //设置添加类型为 menu
+        permissionVo.setType(Constast.TYPE_MENU);
+        permissionService.save(permissionVo);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -183,18 +176,10 @@ public class MenuController {
      * @param permissionVo
      * @return
      */
-    @RequestMapping("updateMenu")
+    @PostMapping("updateMenu")
     public ResultObj updateMenu(PermissionVo permissionVo){
-        try {
-            permissionService.updateById(permissionVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        permissionService.updateById(permissionVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -228,26 +213,18 @@ public class MenuController {
      * @param permissionVo 至少需携带 id
      * @return 删除结果；存在子菜单时返回可读的业务提示
      */
-    @RequestMapping("deleteMenu")
+    @PostMapping("deleteMenu")
     public ResultObj deleteMenu(PermissionVo permissionVo){
-        try {
-            if (permissionVo == null || permissionVo.getId() == null) {
-                return new ResultObj(Constast.ERROR, "菜单ID不能为空");
-            }
-            QueryWrapper<Permission> childQw = new QueryWrapper<>();
-            childQw.eq("pid", permissionVo.getId());
-            if (permissionService.count(childQw) > 0) {
-                return new ResultObj(Constast.ERROR, "该菜单下存在子菜单，请先删除子菜单后再删除本菜单");
-            }
-            permissionService.removeById(permissionVo.getId());
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        if (permissionVo == null || permissionVo.getId() == null) {
+            return new ResultObj(Constast.ERROR, "菜单ID不能为空");
         }
+        QueryWrapper<Permission> childQw = new QueryWrapper<>();
+        childQw.eq("pid", permissionVo.getId());
+        if (permissionService.count(childQw) > 0) {
+            return new ResultObj(Constast.ERROR, "该菜单下存在子菜单，请先删除子菜单后再删除本菜单");
+        }
+        permissionService.removeById(permissionVo.getId());
+        return ResultObj.DELETE_SUCCESS;
     }
     
     

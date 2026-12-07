@@ -26,6 +26,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -79,28 +80,20 @@ public class ProviderController {
      * @param providerVo
      * @return
      */
-    @RequestMapping("addProvider")
+    @PostMapping("addProvider")
     public ResultObj addProvider(@RequestBody ProviderVo providerVo){
-        try {
-            providerVo.setAvailable((Integer) Constast.AVAILABLE_TRUE);
-            // v1.7.3：供应商名必填 + 不允许重名（重名供应商对账时无法区分）
-            if (providerVo.getProvidername() == null || providerVo.getProvidername().trim().isEmpty()) {
-                return new ResultObj(Constast.ERROR, "供应商名称不能为空");
-            }
-            if (providerService.count(new QueryWrapper<Provider>().eq("providername", providerVo.getProvidername().trim())) > 0) {
-                return new ResultObj(Constast.ERROR, "供应商名称已存在：" + providerVo.getProvidername().trim());
-            }
-            providerService.save(providerVo);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("添加", "供应商管理", "添加供应商: " + providerVo.getProvidername(), user != null ? user.getName() : "未知用户");
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「添加失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作供应商失败", e);
-            return ResultObj.ADD_ERROR;
+        providerVo.setAvailable((Integer) Constast.AVAILABLE_TRUE);
+        // v1.7.3：供应商名必填 + 不允许重名（重名供应商对账时无法区分）
+        if (providerVo.getProvidername() == null || providerVo.getProvidername().trim().isEmpty()) {
+            return new ResultObj(Constast.ERROR, "供应商名称不能为空");
         }
+        if (providerService.count(new QueryWrapper<Provider>().eq("providername", providerVo.getProvidername().trim())) > 0) {
+            return new ResultObj(Constast.ERROR, "供应商名称已存在：" + providerVo.getProvidername().trim());
+        }
+        providerService.save(providerVo);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("添加", "供应商管理", "添加供应商: " + providerVo.getProvidername(), user != null ? user.getName() : "未知用户");
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -108,37 +101,29 @@ public class ProviderController {
      * @param providerVo
      * @return
      */
-    @RequestMapping("updateProvider")
+    @PostMapping("updateProvider")
     public ResultObj updateProvider(@RequestBody ProviderVo providerVo){
-        try {
-            // v1.8.5（QA 第三轮 F3/F1）：更新校验对齐 addProvider——
-            // ① 目标必须存在；② 名称若传入则必填；③ 不允许与其它供应商重名（对账无法区分）。
-            if (providerVo.getId() == null || providerService.getById(providerVo.getId()) == null) {
-                return new ResultObj(Constast.ERROR, "供应商不存在或已被删除");
-            }
-            if (providerVo.getProvidername() != null) {
-                String name = providerVo.getProvidername().trim();
-                if (name.isEmpty()) {
-                    return new ResultObj(Constast.ERROR, "供应商名称不能为空");
-                }
-                long dup = providerService.count(new QueryWrapper<Provider>()
-                        .eq("providername", name).ne("id", providerVo.getId()));
-                if (dup > 0) {
-                    return new ResultObj(Constast.ERROR, "供应商名称已存在：" + name);
-                }
-                providerVo.setProvidername(name);
-            }
-            providerService.updateById(providerVo);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("修改", "供应商管理", "修改供应商: " + providerVo.getProvidername(), user != null ? user.getName() : "未知用户");
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「修改失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作供应商失败", e);
-            return ResultObj.UPDATE_ERROR;
+        // v1.8.5（QA 第三轮 F3/F1）：更新校验对齐 addProvider——
+        // ① 目标必须存在；② 名称若传入则必填；③ 不允许与其它供应商重名（对账无法区分）。
+        if (providerVo.getId() == null || providerService.getById(providerVo.getId()) == null) {
+            return new ResultObj(Constast.ERROR, "供应商不存在或已被删除");
         }
+        if (providerVo.getProvidername() != null) {
+            String name = providerVo.getProvidername().trim();
+            if (name.isEmpty()) {
+                return new ResultObj(Constast.ERROR, "供应商名称不能为空");
+            }
+            long dup = providerService.count(new QueryWrapper<Provider>()
+                    .eq("providername", name).ne("id", providerVo.getId()));
+            if (dup > 0) {
+                return new ResultObj(Constast.ERROR, "供应商名称已存在：" + name);
+            }
+            providerVo.setProvidername(name);
+        }
+        providerService.updateById(providerVo);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("修改", "供应商管理", "修改供应商: " + providerVo.getProvidername(), user != null ? user.getName() : "未知用户");
+        return ResultObj.UPDATE_SUCCESS;
     }
 
 
@@ -147,7 +132,7 @@ public class ProviderController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteProvider")
+    @PostMapping("deleteProvider")
     public ResultObj deleteProvider(Integer id){
         try {
             Provider provider = providerService.getById(id);
@@ -155,21 +140,14 @@ public class ProviderController {
             User user = WebUtils.currentUserOrNull();
             operationLogService.record("删除", "供应商管理", "删除供应商: " + (provider != null ? provider.getProvidername() : "ID=" + id), user != null ? user.getName() : "未知用户");
             return ResultObj.DELETE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException e) {
-            // v1.5.3: 删除守卫（有库存商品/被单据引用）的可读文案此前被
-            // catch(Exception) 吞成通用"删除失败"。与 CategoryController 同款单独回显
-            return new ResultObj(Constast.ERROR, e.getMessage());
         } catch (org.springframework.dao.DataIntegrityViolationException e) {
             // v1.8.20 OBS-06(P3)：守卫之外仍有数据库外键兜底拦截的情形
             // （如 bus_goods.providerid / bus_inport.providerid 引用该供应商）。
-            // 原被 catch(Exception) 吞成笼统「删除失败」，用户无从得知是谁在引用。
-            // 这里识别外键冲突并给出可读原因与处理指引。
+            // 转成 BusinessException 交给 GlobalExceptionHandler 统一翻译（HTTP 200 + code=-1 + 可读文案），
+            // 与删除守卫（BusinessException）走同一条出口，响应体与改造前完全一致。
             log.warn("删除供应商被外键约束拦截: id={}, {}", id, e.getMostSpecificCause().getMessage());
-            return new ResultObj(Constast.ERROR,
+            throw new com.sunlee.sys.exception.BusinessException(
                     "该供应商仍被商品或单据引用（数据库外键约束拦截），请先将其关联的商品与单据调整到其他供应商后再删除");
-        } catch (Exception e) {
-            log.error("操作供应商失败", e);
-            return ResultObj.DELETE_ERROR;
         }
     }
 
@@ -193,102 +171,95 @@ public class ProviderController {
      * 失败行不影响成功行入库。
      * @param body {rows: [[名称,联系人,电话,地址,邮箱,传真,邮编], ...]}
      */
-    @RequestMapping("importProvider")
+    @PostMapping("importProvider")
     public ResultObj importProvider(@RequestBody Map<String, Object> body) {
-        try {
-            @SuppressWarnings("unchecked")
-            List<List<String>> rows = (List<List<String>>) body.get("rows");
-            if (rows == null || rows.isEmpty()) {
-                return new ResultObj(Constast.ERROR, "没有可导入的数据");
+        @SuppressWarnings("unchecked")
+        List<List<String>> rows = (List<List<String>>) body.get("rows");
+        if (rows == null || rows.isEmpty()) {
+            return new ResultObj(Constast.ERROR, "没有可导入的数据");
+        }
+        // 预加载全部供应商名，避免逐行查库
+        Set<String> existingNames = providerService.list().stream()
+                .map(Provider::getProvidername)
+                .filter(n -> n != null && !n.isEmpty())
+                .collect(Collectors.toSet());
+        Set<String> batchSeen = new java.util.HashSet<>(); // 本次导入内去重
+
+        int success = 0, fail = 0;
+        List<Map<String, Object>> errors = new ArrayList<>();
+        User user = WebUtils.currentUserOrNull();
+        String operator = user != null ? user.getName() : "未知用户";
+        // 通过校验、待落库的实体（与 Excel 行号一一对应），循环结束后统一分块批量写入
+        List<Provider> pending = new ArrayList<>();
+        List<Integer> pendingRows = new ArrayList<>();
+
+        for (int i = 0; i < rows.size(); i++) {
+            List<String> r = rows.get(i);
+            int excelRow = i + 2; // 第1行为表头
+            String name = ExcelUtils.cellStr(r, 0);
+            String connectionperson = ExcelUtils.cellStr(r, 1);
+            String phone = ExcelUtils.cellStr(r, 2);
+            String address = ExcelUtils.cellStr(r, 3);
+            String email = ExcelUtils.cellStr(r, 4);
+            String fax = ExcelUtils.cellStr(r, 5);
+            String zip = ExcelUtils.cellStr(r, 6);
+            String err = null;
+            if (name.isEmpty()) {
+                err = "供应商名称不能为空";
+            } else if (existingNames.contains(name) || batchSeen.contains(name)) {
+                err = "供应商名称【" + name + "】已存在";
+            } else if (!phone.isEmpty() && !phone.matches("^[0-9+\\-\\s()]{5,20}$")) {
+                err = "电话格式不正确：" + phone;
             }
-            // 预加载全部供应商名，避免逐行查库
-            Set<String> existingNames = providerService.list().stream()
-                    .map(Provider::getProvidername)
-                    .filter(n -> n != null && !n.isEmpty())
-                    .collect(Collectors.toSet());
-            Set<String> batchSeen = new java.util.HashSet<>(); // 本次导入内去重
-
-            int success = 0, fail = 0;
-            List<Map<String, Object>> errors = new ArrayList<>();
-            User user = WebUtils.currentUserOrNull();
-            String operator = user != null ? user.getName() : "未知用户";
-            // 通过校验、待落库的实体（与 Excel 行号一一对应），循环结束后统一分块批量写入
-            List<Provider> pending = new ArrayList<>();
-            List<Integer> pendingRows = new ArrayList<>();
-
-            for (int i = 0; i < rows.size(); i++) {
-                List<String> r = rows.get(i);
-                int excelRow = i + 2; // 第1行为表头
-                String name = ExcelUtils.cellStr(r, 0);
-                String connectionperson = ExcelUtils.cellStr(r, 1);
-                String phone = ExcelUtils.cellStr(r, 2);
-                String address = ExcelUtils.cellStr(r, 3);
-                String email = ExcelUtils.cellStr(r, 4);
-                String fax = ExcelUtils.cellStr(r, 5);
-                String zip = ExcelUtils.cellStr(r, 6);
-                String err = null;
-                if (name.isEmpty()) {
-                    err = "供应商名称不能为空";
-                } else if (existingNames.contains(name) || batchSeen.contains(name)) {
-                    err = "供应商名称【" + name + "】已存在";
-                } else if (!phone.isEmpty() && !phone.matches("^[0-9+\\-\\s()]{5,20}$")) {
-                    err = "电话格式不正确：" + phone;
-                }
-                if (err != null) {
-                    fail++;
-                    Map<String, Object> e = new LinkedHashMap<>();
-                    e.put("row", excelRow);
-                    e.put("msg", err);
-                    errors.add(e);
-                    continue;
-                }
-                Provider p = new Provider();
-                p.setProvidername(name);
-                p.setConnectionperson(connectionperson);
-                p.setPhone(phone);
-                p.setAddress(address);
-                p.setEmail(email);
-                p.setFax(fax);
-                p.setZip(zip);
-                p.setAvailable((Integer) Constast.AVAILABLE_TRUE);
-                // 入队即占名：同批后续重名行据此判「已存在」，与逐行写入时的判定时机保持一致
-                batchSeen.add(name);
-                pending.add(p);
-                pendingRows.add(excelRow);
-            }
-
-            // 分块批量落库（失败自动退化为逐行，错误定位精度与优化前完全相同）
-            ImportBatchSupport.Outcome outcome = importBatchSupport.saveInChunks(
-                    pending, pendingRows,
-                    chunk -> providerService.saveBatch(chunk),
-                    (entity, row) -> providerService.save(entity));
-            success += outcome.getSuccess();
-            for (ImportBatchSupport.RowError rowError : outcome.getErrors()) {
+            if (err != null) {
                 fail++;
                 Map<String, Object> e = new LinkedHashMap<>();
-                e.put("row", rowError.getRow());
-                e.put("msg", rowError.getMessage());
+                e.put("row", excelRow);
+                e.put("msg", err);
                 errors.add(e);
+                continue;
             }
-
-            // 操作日志（汇总一条）
-            if (success > 0) {
-                operationLogService.record("导入", "供应商管理", "Excel 导入供应商，成功 " + success + " 条，失败 " + fail + " 条", operator);
-            }
-
-            Map<String, Object> data = new LinkedHashMap<>();
-            data.put("success", success);
-            data.put("fail", fail);
-            data.put("errors", errors);
-            ResultObj result = new ResultObj(Constast.OK, "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
-            result.setData(data);
-            return result;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("供应商导入失败", e);
-            return new ResultObj(Constast.ERROR, "导入失败，请稍后重试");
+            Provider p = new Provider();
+            p.setProvidername(name);
+            p.setConnectionperson(connectionperson);
+            p.setPhone(phone);
+            p.setAddress(address);
+            p.setEmail(email);
+            p.setFax(fax);
+            p.setZip(zip);
+            p.setAvailable((Integer) Constast.AVAILABLE_TRUE);
+            // 入队即占名：同批后续重名行据此判「已存在」，与逐行写入时的判定时机保持一致
+            batchSeen.add(name);
+            pending.add(p);
+            pendingRows.add(excelRow);
         }
+
+        // 分块批量落库（失败自动退化为逐行，错误定位精度与优化前完全相同）
+        ImportBatchSupport.Outcome outcome = importBatchSupport.saveInChunks(
+                pending, pendingRows,
+                chunk -> providerService.saveBatch(chunk),
+                (entity, row) -> providerService.save(entity));
+        success += outcome.getSuccess();
+        for (ImportBatchSupport.RowError rowError : outcome.getErrors()) {
+            fail++;
+            Map<String, Object> e = new LinkedHashMap<>();
+            e.put("row", rowError.getRow());
+            e.put("msg", rowError.getMessage());
+            errors.add(e);
+        }
+
+        // 操作日志（汇总一条）
+        if (success > 0) {
+            operationLogService.record("导入", "供应商管理", "Excel 导入供应商，成功 " + success + " 条，失败 " + fail + " 条", operator);
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("success", success);
+        data.put("fail", fail);
+        data.put("errors", errors);
+        ResultObj result = new ResultObj(Constast.OK, "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
+        result.setData(data);
+        return result;
     }
 
     /**

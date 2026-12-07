@@ -9,6 +9,7 @@ import com.sunlee.sys.entity.User;
 import com.sunlee.sys.service.DataPurgeService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.LinkedHashMap;
@@ -80,7 +81,7 @@ public class DataPurgeController {
      * @param code    页面展示的 6 位确认码（操作者回填）
      * @param targets 逗号分隔的清除目标 key（inport/sales/goods/provider/customer）
      */
-    @RequestMapping("execute")
+    @PostMapping("execute")
     public ResultObj execute(String code, String targets) {
         if (!isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行清空数据");

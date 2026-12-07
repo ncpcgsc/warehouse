@@ -15,6 +15,7 @@ import com.sunlee.sys.entity.User;
 import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
@@ -113,17 +114,10 @@ public class RequisitionController {
     /**
      * 提交出库申请单（含明细）
      */
-    @RequestMapping("addRequisition")
+    @PostMapping("addRequisition")
     public ResultObj addRequisition(@RequestBody Requisition requisition) {
-        try {
-            requisitionService.saveRequisition(requisition);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("提交出库申请单失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        requisitionService.saveRequisition(requisition);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -134,52 +128,31 @@ public class RequisitionController {
      * {@code RequisitionServiceImpl#writeLog} 经 OperationLogSupport 在事务结束后写，
      * 描述含单据 ID 与部门，信息量更大；此处不再重复埋点，请勿恢复 @OpLog。
      */
-    @RequestMapping("confirmRequisition")
+    @PostMapping("confirmRequisition")
     public ResultObj confirmRequisition(Integer id) {
-        try {
-            User user = WebUtils.currentUserOrNull();
-            String operator = user != null ? user.getName() : "库管员";
-            requisitionService.confirmRequisition(id, operator);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("确认出库失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        User user = WebUtils.currentUserOrNull();
+        String operator = user != null ? user.getName() : "库管员";
+        requisitionService.confirmRequisition(id, operator);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 库管员驳回申请
      */
-    @RequestMapping("rejectRequisition")
+    @PostMapping("rejectRequisition")
     public ResultObj rejectRequisition(Integer id, String reason) {
-        try {
-            User user = WebUtils.currentUserOrNull();
-            String operator = user != null ? user.getName() : "库管员";
-            requisitionService.rejectRequisition(id, operator, reason);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("驳回申请失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        User user = WebUtils.currentUserOrNull();
+        String operator = user != null ? user.getName() : "库管员";
+        requisitionService.rejectRequisition(id, operator, reason);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
      * 删除申请单（仅未出库/已驳回状态）
      */
-    @RequestMapping("deleteRequisition")
+    @PostMapping("deleteRequisition")
     public ResultObj deleteRequisition(Integer id) {
-        try {
-            requisitionService.deleteRequisition(id);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("删除申请单失败", e);
-            return ResultObj.DELETE_ERROR;
-        }
+        requisitionService.deleteRequisition(id);
+        return ResultObj.DELETE_SUCCESS;
     }
 }

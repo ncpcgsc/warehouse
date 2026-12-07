@@ -171,7 +171,7 @@ public class FileController {
      * @param mode 模板类型 provider|goods
      */
     @RequestMapping("parseExcel")
-    public DataGridView parseExcel(MultipartFile file, String mode) {
+    public DataGridView parseExcel(MultipartFile file, String mode) throws IOException {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("请选择要解析的 Excel 文件");
         }
@@ -257,12 +257,12 @@ public class FileController {
                 data.put("rows", rows);
                 return new DataGridView((long) rows.size(), data);
             }
-        } catch (BusinessException e) {
-            throw e;
-        } catch (Exception e) {
-            log.error("Excel 解析失败", e);
-            throw new BusinessException("Excel 解析失败：" + e.getMessage());
         }
+        // v1.8.70 / P1-1：原先这里 catch (Exception) 后转成
+        //   BusinessException("Excel 解析失败：" + e.getMessage()) —— 既把 POI/IO 的内部消息
+        //   直接回显给用户（信息泄露），又让全局异常处理器拿不到 URI 与操作人。
+        //   现改为直接抛出：POI/IO 故障由 GlobalExceptionHandler 兜底翻译并记录完整上下文，
+        //   上面各步的可读业务提示（BusinessException）保持不变。
     }
 
 }

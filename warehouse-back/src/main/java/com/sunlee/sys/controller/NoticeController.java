@@ -18,6 +18,7 @@ import com.sunlee.sys.vo.NoticeVo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -78,21 +79,13 @@ public class NoticeController {
      * @param noticeVo
      * @return
      */
-    @RequestMapping("addNotice")
+    @PostMapping("addNotice")
     public ResultObj addNotice(NoticeVo noticeVo){
-        try {
-            noticeVo.setCreatetime(new Date());
-            User user = WebUtils.currentUserOrNull();
-            noticeVo.setOpername(user != null ? user.getName() : "未知用户");
-            noticeService.save(noticeVo);
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
-        }
+        noticeVo.setCreatetime(new Date());
+        User user = WebUtils.currentUserOrNull();
+        noticeVo.setOpername(user != null ? user.getName() : "未知用户");
+        noticeService.save(noticeVo);
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -100,18 +93,10 @@ public class NoticeController {
      * @param noticeVo
      * @return
      */
-    @RequestMapping("updateNotice")
+    @PostMapping("updateNotice")
     public ResultObj updateNotice(NoticeVo noticeVo){
-        try {
-            noticeService.updateById(noticeVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
-        }
+        noticeService.updateById(noticeVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -119,23 +104,15 @@ public class NoticeController {
      * @param noticeVo
      * @return
      */
-    @RequestMapping("deleteNotice")
+    @PostMapping("deleteNotice")
     public ResultObj deleteNotice(NoticeVo noticeVo){
-        try {
-            // v1.5.1: 原写法 removeById(noticeVo) 把整个 Vo 当主键——id 恒不匹配，
-            // 接口返回"删除成功"但实际删除 0 行（静默失效）。改为显式传 id 并判空。
-            if (noticeVo == null || noticeVo.getId() == null) {
-                return new ResultObj(Constast.ERROR, "公告ID不能为空");
-            }
-            noticeService.removeById(noticeVo.getId());
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: 原写法 removeById(noticeVo) 把整个 Vo 当主键——id 恒不匹配，
+        // 接口返回"删除成功"但实际删除 0 行（静默失效）。改为显式传 id 并判空。
+        if (noticeVo == null || noticeVo.getId() == null) {
+            return new ResultObj(Constast.ERROR, "公告ID不能为空");
         }
+        noticeService.removeById(noticeVo.getId());
+        return ResultObj.DELETE_SUCCESS;
     }
 
     /**
@@ -145,24 +122,16 @@ public class NoticeController {
      */
     @RequestMapping("batchDeleteNotice")
     public ResultObj batchDeleteNotice(NoticeVo noticeVo){
-        try {
-            // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
-            if (noticeVo.getIds() == null || noticeVo.getIds().length == 0) {
-                return new ResultObj(Constast.ERROR, "请选择要删除的记录");
-            }
-            Collection<Serializable> idList = new ArrayList<>();
-            for (Integer id : noticeVo.getIds()) {
-                idList.add(id);
-            }
-            noticeService.removeByIds(idList);
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("业务校验失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DELETE_ERROR;
+        // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
+        if (noticeVo.getIds() == null || noticeVo.getIds().length == 0) {
+            return new ResultObj(Constast.ERROR, "请选择要删除的记录");
         }
+        Collection<Serializable> idList = new ArrayList<>();
+        for (Integer id : noticeVo.getIds()) {
+            idList.add(id);
+        }
+        noticeService.removeByIds(idList);
+        return ResultObj.DELETE_SUCCESS;
     }
 
 

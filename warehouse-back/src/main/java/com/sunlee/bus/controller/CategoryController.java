@@ -20,6 +20,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.Date;
 import java.util.List;
@@ -45,49 +46,32 @@ public class CategoryController {
         return new DataGridView(page.getTotal(), page.getRecords());
     }
 
-    @RequestMapping("addCategory")
+    @PostMapping("addCategory")
     public ResultObj addCategory(@RequestBody CategoryVo categoryVo) {
-        try {
-            // v1.8.20 BUG-09(P3)：名称未 trim 后判空，纯空格也能入库 → 下拉出现空白选项。
-            // v1.8.20 BUG-12(P3)：分类漏做重名校验（部门/供应商均有）→ 同名分类无法区分。
-            String nameErr = validateCategoryName(categoryVo);
-            if (nameErr != null) {
-                return new ResultObj(Constast.ERROR, nameErr);
-            }
-            categoryVo.setAvailable((Integer) Constast.AVAILABLE_TRUE);
-            categoryService.save(categoryVo);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("添加", "商品分类", "添加分类: " + categoryVo.getCatename(), user != null ? user.getName() : "未知用户");
-            return ResultObj.ADD_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：业务校验（如重名、引用守卫）穿透到全局异常处理器统一翻译，
-            // 避免被下面的 catch(Exception) 吞成笼统的「添加失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作分类失败", e);
-            return ResultObj.ADD_ERROR;
+        // v1.8.20 BUG-09(P3)：名称未 trim 后判空，纯空格也能入库 → 下拉出现空白选项。
+        // v1.8.20 BUG-12(P3)：分类漏做重名校验（部门/供应商均有）→ 同名分类无法区分。
+        String nameErr = validateCategoryName(categoryVo);
+        if (nameErr != null) {
+            return new ResultObj(Constast.ERROR, nameErr);
         }
+        categoryVo.setAvailable((Integer) Constast.AVAILABLE_TRUE);
+        categoryService.save(categoryVo);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("添加", "商品分类", "添加分类: " + categoryVo.getCatename(), user != null ? user.getName() : "未知用户");
+        return ResultObj.ADD_SUCCESS;
     }
 
-    @RequestMapping("updateCategory")
+    @PostMapping("updateCategory")
     public ResultObj updateCategory(@RequestBody CategoryVo categoryVo) {
-        try {
-            // 与新增同源校验：重命名同样不允许空白与重名（排除自身 id）
-            String nameErr = validateCategoryName(categoryVo);
-            if (nameErr != null) {
-                return new ResultObj(Constast.ERROR, nameErr);
-            }
-            categoryService.updateById(categoryVo);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("修改", "商品分类", "修改分类: " + categoryVo.getCatename(), user != null ? user.getName() : "未知用户");
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException be) {
-            // v1.8.38 L5：业务校验穿透，避免吞成笼统的「修改失败」
-            throw be;
-        } catch (Exception e) {
-            log.error("操作分类失败", e);
-            return ResultObj.UPDATE_ERROR;
+        // 与新增同源校验：重命名同样不允许空白与重名（排除自身 id）
+        String nameErr = validateCategoryName(categoryVo);
+        if (nameErr != null) {
+            return new ResultObj(Constast.ERROR, nameErr);
         }
+        categoryService.updateById(categoryVo);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("修改", "商品分类", "修改分类: " + categoryVo.getCatename(), user != null ? user.getName() : "未知用户");
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -113,21 +97,13 @@ public class CategoryController {
         return null;
     }
 
-    @RequestMapping("deleteCategory")
+    @PostMapping("deleteCategory")
     public ResultObj deleteCategory(Integer id) {
-        try {
-            Category category = categoryService.getById(id);
-            categoryService.deleteCategoryById(id);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("删除", "商品分类", "删除分类: " + (category != null ? category.getCatename() : "ID=" + id), user != null ? user.getName() : "未知用户");
-            return ResultObj.DELETE_SUCCESS;
-        } catch (com.sunlee.sys.exception.BusinessException e) {
-            // 业务校验（存在引用商品）直接回显可读原因；统一异常兜底会把文案吞成"系统繁忙"
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("操作分类失败", e);
-            return ResultObj.DELETE_ERROR;
-        }
+        Category category = categoryService.getById(id);
+        categoryService.deleteCategoryById(id);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("删除", "商品分类", "删除分类: " + (category != null ? category.getCatename() : "ID=" + id), user != null ? user.getName() : "未知用户");
+        return ResultObj.DELETE_SUCCESS;
     }
 
     @RequestMapping("loadAllCategoryForSelect")

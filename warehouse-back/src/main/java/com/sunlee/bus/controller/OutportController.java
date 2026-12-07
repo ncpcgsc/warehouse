@@ -26,6 +26,7 @@ import com.sunlee.sys.entity.User;
 import com.sunlee.sys.exception.BusinessException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.*;
 import java.util.function.Function;
@@ -66,19 +67,12 @@ public class OutportController {
      * @param remark    备注
      * @return
      */
-    @RequestMapping("addOutport")
+    @PostMapping("addOutport")
     public ResultObj addOutport(String id,BigDecimal number,String remark){
-        try {
-            outportService.addOutport(id,number,remark);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("添加", "退回供应商", "进货退货, 进货单ID=" + id + ", 数量=" + number, user != null ? user.getName() : "未知用户");
-            return ResultObj.BACKINPORT_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("操作退货记录失败", e);
-            return ResultObj.BACKINPORT_ERROR;
-        }
+        outportService.addOutport(id,number,remark);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("添加", "退回供应商", "进货退货, 进货单ID=" + id + ", 数量=" + number, user != null ? user.getName() : "未知用户");
+        return ResultObj.BACKINPORT_SUCCESS;
     }
 
     /**
@@ -88,17 +82,10 @@ public class OutportController {
      */
     @RequestMapping("cancelOutport")
     public ResultObj cancelOutport(Integer id){
-        try {
-            outportService.cancelOutport(id);
-            User user = WebUtils.currentUserOrNull();
-            operationLogService.record("删除", "退回供应商", "取消退货 ID=" + id, user != null ? user.getName() : "未知用户");
-            return ResultObj.CANCEL_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("取消退货失败", e);
-            return ResultObj.CANCEL_ERROR;
-        }
+        outportService.cancelOutport(id);
+        User user = WebUtils.currentUserOrNull();
+        operationLogService.record("删除", "退回供应商", "取消退货 ID=" + id, user != null ? user.getName() : "未知用户");
+        return ResultObj.CANCEL_SUCCESS;
     }
 
     /**t

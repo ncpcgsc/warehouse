@@ -22,6 +22,7 @@ import cn.hutool.crypto.SecureUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.HashMap;
 import java.util.List;
@@ -152,31 +153,24 @@ public class UserController {
      * @param userVo
      * @return
      */
-    @RequestMapping("addUser")
+    @PostMapping("addUser")
     public ResultObj addUser(UserVo userVo){
         // v1.8.47 M5：必填/唯一性校验与默认值下沉 UserService.createUser（Controller 只接参，
         // 校验链与文案逐字不变）。v1.7.3 背景：该接口为表单绑定，任意/缺失参数会得到全空
         // UserVo，历史上已产生多条 loginname=NULL 脏数据 —— 校验现由 Service 统一把关。
-        try {
-            // v1.8.60 Major-2：未显式传密码时由 Service 生成随机初始口令，明文只在本次响应
-            // 的 data 中返回一次（不落库、不写日志）。管理员须线下告知用户本人。
-            String tempPwd = userService.createUser(userVo);
-            if (tempPwd != null) {
-                log.warn("[审计] 新建用户 loginname={} operator={}（已生成随机初始口令，仅本次响应返回一次）",
-                        userVo.getLoginname(), currentOperator());
-                // 注意：绝不可复用 ResultObj.ADD_SUCCESS 静态实例再 setData —— 那是全局共享对象，
-                // 写入临时口令会泄漏到其它接口的响应里。
-                ResultObj ok = new ResultObj(Constast.OK, "添加成功");
-                ok.setData(tempPwd);
-                return ok;
-            }
-            return ResultObj.ADD_SUCCESS;
-        } catch (BusinessException e) {
-            return new ResultObj(Constast.ERROR, e.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.ADD_ERROR;
+        // v1.8.60 Major-2：未显式传密码时由 Service 生成随机初始口令，明文只在本次响应
+        // 的 data 中返回一次（不落库、不写日志）。管理员须线下告知用户本人。
+        String tempPwd = userService.createUser(userVo);
+        if (tempPwd != null) {
+            log.warn("[审计] 新建用户 loginname={} operator={}（已生成随机初始口令，仅本次响应返回一次）",
+                    userVo.getLoginname(), currentOperator());
+            // 注意：绝不可复用 ResultObj.ADD_SUCCESS 静态实例再 setData —— 那是全局共享对象，
+            // 写入临时口令会泄漏到其它接口的响应里。
+            ResultObj ok = new ResultObj(Constast.OK, "添加成功");
+            ok.setData(tempPwd);
+            return ok;
         }
+        return ResultObj.ADD_SUCCESS;
     }
 
     /**
@@ -194,30 +188,22 @@ public class UserController {
      * @param userVo
      * @return
      */
-    @RequestMapping("updateUser")
+    @PostMapping("updateUser")
     public ResultObj updateUser(UserVo userVo){
-        try {
-            // H-1：越权提权收敛 —— 目标用户类型(type)与启用状态(available)一律以库中原值为准，
-            // 前端/请求体传什么都被强制覆盖，杜绝通过本接口把普通用户提权为超管或绕过停用。
-            User existing = (userVo != null && userVo.getId() != null) ? userService.getById(userVo.getId()) : null;
-            if (existing == null) {
-                return new ResultObj(Constast.ERROR, "用户不存在或ID为空");
-            }
-            if (existing.getType() != null && existing.getType() == Constast.USER_TYPE_SUPER) {
-                return new ResultObj(Constast.ERROR, "超级管理员账号不允许通过此接口修改");
-            }
-            userVo.setType(existing.getType());
-            userVo.setAvailable(existing.getAvailable());
-            userVo.setPwd(null);  // 防止通过此接口篡改密码字段
-            userService.updateById(userVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("修改用户失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
+        // H-1：越权提权收敛 —— 目标用户类型(type)与启用状态(available)一律以库中原值为准，
+        // 前端/请求体传什么都被强制覆盖，杜绝通过本接口把普通用户提权为超管或绕过停用。
+        User existing = (userVo != null && userVo.getId() != null) ? userService.getById(userVo.getId()) : null;
+        if (existing == null) {
+            return new ResultObj(Constast.ERROR, "用户不存在或ID为空");
         }
+        if (existing.getType() != null && existing.getType() == Constast.USER_TYPE_SUPER) {
+            return new ResultObj(Constast.ERROR, "超级管理员账号不允许通过此接口修改");
+        }
+        userVo.setType(existing.getType());
+        userVo.setAvailable(existing.getAvailable());
+        userVo.setPwd(null);  // 防止通过此接口篡改密码字段
+        userService.updateById(userVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
     /**
@@ -225,70 +211,54 @@ public class UserController {
      * @param id
      * @return
      */
-    @RequestMapping("deleteUser/{id}")
+    @PostMapping("deleteUser/{id}")
     public ResultObj deleteUser(@PathVariable("id") Integer id){
-        try {
-            // H-2：删除用户守卫 —— 超管账号禁删、禁止自删；成功/拒绝均记审计日志
-            User target = userService.getById(id);
-            if (target == null) {
-                return ResultObj.DELETE_ERROR;
-            }
-            if (target.getType() != null && target.getType() == Constast.USER_TYPE_SUPER) {
-                log.warn("[审计] 拒绝删除超级管理员账号 id={} loginname={} operator={}",
-                        id, target.getLoginname(), currentOperator());
-                return new ResultObj(Constast.ERROR, "超级管理员账号不允许删除");
-            }
-            User operator = WebUtils.currentUserOrNull();
-            if (operator != null && id.equals(operator.getId())) {
-                log.warn("[审计] 拒绝用户自删 id={} loginname={}", id, target.getLoginname());
-                return new ResultObj(Constast.ERROR, "不允许删除当前登录账号");
-            }
-            userService.removeById(id);
-            log.warn("[审计] 删除用户 id={} loginname={} operator={}",
-                    id, target.getLoginname(), currentOperator());
-            return ResultObj.DELETE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("删除用户失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
+        // H-2：删除用户守卫 —— 超管账号禁删、禁止自删；成功/拒绝均记审计日志
+        User target = userService.getById(id);
+        if (target == null) {
             return ResultObj.DELETE_ERROR;
         }
+        if (target.getType() != null && target.getType() == Constast.USER_TYPE_SUPER) {
+            log.warn("[审计] 拒绝删除超级管理员账号 id={} loginname={} operator={}",
+                    id, target.getLoginname(), currentOperator());
+            return new ResultObj(Constast.ERROR, "超级管理员账号不允许删除");
+        }
+        User operator = WebUtils.currentUserOrNull();
+        if (operator != null && id.equals(operator.getId())) {
+            log.warn("[审计] 拒绝用户自删 id={} loginname={}", id, target.getLoginname());
+            return new ResultObj(Constast.ERROR, "不允许删除当前登录账号");
+        }
+        userService.removeById(id);
+        log.warn("[审计] 删除用户 id={} loginname={} operator={}",
+                id, target.getLoginname(), currentOperator());
+        return ResultObj.DELETE_SUCCESS;
     }
 
     /**
      * 重置用户密码为随机临时口令（v1.8.60：不再重置为固定口令）
      */
-    @RequestMapping("resetPwd/{id}")
+    @PostMapping("resetPwd/{id}")
     public ResultObj resetPwd(@PathVariable("id") Integer id){
-        try {
-            User user = userService.getById(id);
-            if (user == null) {
-                return ResultObj.UPDATE_ERROR;
-            }
-            // H-2：重置密码守卫 —— 超管账号禁止被重置
-            if (user.getType() != null && user.getType() == Constast.USER_TYPE_SUPER) {
-                log.warn("[审计] 拒绝重置超级管理员密码 id={} loginname={} operator={}",
-                        id, user.getLoginname(), currentOperator());
-                return new ResultObj(Constast.ERROR, "超级管理员账号密码不允许在此重置");
-            }
-            // v1.8.60 Major-2：随机临时口令取代固定 "123456"。
-            // 明文只在本次响应 data 中返回一次；审计日志只记「已重置」，不记明文。
-            String tempPwd = Constast.randomInitialPwd();
-            user.setPwd(PasswordUtil.hash(tempPwd));
-            userService.updateById(user);
-            log.warn("[审计] 重置用户密码 id={} loginname={} operator={}（随机临时口令仅本次响应返回一次）",
-                    id, user.getLoginname(), currentOperator());
-            ResultObj ok = new ResultObj(Constast.OK, "密码已重置");
-            ok.setData(tempPwd);
-            return ok;
-        } catch (BusinessException be) {
-            log.error("重置密码失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("重置密码失败", e);
+        User user = userService.getById(id);
+        if (user == null) {
             return ResultObj.UPDATE_ERROR;
         }
+        // H-2：重置密码守卫 —— 超管账号禁止被重置
+        if (user.getType() != null && user.getType() == Constast.USER_TYPE_SUPER) {
+            log.warn("[审计] 拒绝重置超级管理员密码 id={} loginname={} operator={}",
+                    id, user.getLoginname(), currentOperator());
+            return new ResultObj(Constast.ERROR, "超级管理员账号密码不允许在此重置");
+        }
+        // v1.8.60 Major-2：随机临时口令取代固定 "123456"。
+        // 明文只在本次响应 data 中返回一次；审计日志只记「已重置」，不记明文。
+        String tempPwd = Constast.randomInitialPwd();
+        user.setPwd(PasswordUtil.hash(tempPwd));
+        userService.updateById(user);
+        log.warn("[审计] 重置用户密码 id={} loginname={} operator={}（随机临时口令仅本次响应返回一次）",
+                id, user.getLoginname(), currentOperator());
+        ResultObj ok = new ResultObj(Constast.OK, "密码已重置");
+        ok.setData(tempPwd);
+        return ok;
     }
 
     /**
@@ -341,15 +311,10 @@ public class UserController {
      * @param ids 用户拥有的角色的ID的数组
      * @return
      */
-    @RequestMapping("saveUserRole")
+    @PostMapping("saveUserRole")
     public ResultObj saveUserRole(Integer uid,Integer[] ids){
-        try {
-            userService.saveUserRole(uid,ids);
-            return ResultObj.DISPATCH_SUCCESS;
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.DISPATCH_ERROR;
-        }
+        userService.saveUserRole(uid,ids);
+        return ResultObj.DISPATCH_SUCCESS;
     }
 
     /**
@@ -423,47 +388,39 @@ public class UserController {
      * @param userVo
      * @return
      */
-    @RequestMapping("updateUserInfo")
+    @PostMapping("updateUserInfo")
     public ResultObj updateUserInfo(UserVo userVo){
-        try {
-            // H-1：个人资料修改同样收敛 type/available —— 防越权提权（与 updateUser 口径一致）
-            User existing = (userVo != null && userVo.getId() != null) ? userService.getById(userVo.getId()) : null;
-            if (existing == null) {
-                return new ResultObj(Constast.ERROR, "用户不存在或ID为空");
-            }
-            userVo.setType(existing.getType());
-            userVo.setAvailable(existing.getAvailable());
-            userVo.setPwd(null);
-            //用户头像不是默认图片
-            if (!(userVo.getImgpath()!=null&&userVo.getImgpath().equals(Constast.DEFAULT_IMG_GOODS))){
-                // v1.5.1: imgpath 为 null 时外层条件为 true 会进入本分支，原写法直接 endsWith 触发 NPE
-                if (userVo.getImgpath() != null && userVo.getImgpath().endsWith("_temp")){
-                    String newName = AppFileUtils.renameFile(userVo.getImgpath());
-                    userVo.setImgpath(newName);
-                    //删除原先的图片
-                    User oldUser = userService.getById(userVo.getId());
-                    if (oldUser != null) {
-                        String oldPath = oldUser.getImgpath();
-                        AppFileUtils.removeFileByPath(oldPath);
-                    }
-                    //获取存储在session中的user并重新设置user中的图片地址
-                    User user = WebUtils.currentUserOrNull();
-                    if (user != null) {
-                        user.setImgpath(newName);
-                        //重新设置user
-                        WebUtils.getSession().setAttribute("user", user);
-                    }
+        // H-1：个人资料修改同样收敛 type/available —— 防越权提权（与 updateUser 口径一致）
+        User existing = (userVo != null && userVo.getId() != null) ? userService.getById(userVo.getId()) : null;
+        if (existing == null) {
+            return new ResultObj(Constast.ERROR, "用户不存在或ID为空");
+        }
+        userVo.setType(existing.getType());
+        userVo.setAvailable(existing.getAvailable());
+        userVo.setPwd(null);
+        //用户头像不是默认图片
+        if (!(userVo.getImgpath()!=null&&userVo.getImgpath().equals(Constast.DEFAULT_IMG_GOODS))){
+            // v1.5.1: imgpath 为 null 时外层条件为 true 会进入本分支，原写法直接 endsWith 触发 NPE
+            if (userVo.getImgpath() != null && userVo.getImgpath().endsWith("_temp")){
+                String newName = AppFileUtils.renameFile(userVo.getImgpath());
+                userVo.setImgpath(newName);
+                //删除原先的图片
+                User oldUser = userService.getById(userVo.getId());
+                if (oldUser != null) {
+                    String oldPath = oldUser.getImgpath();
+                    AppFileUtils.removeFileByPath(oldPath);
+                }
+                //获取存储在session中的user并重新设置user中的图片地址
+                User user = WebUtils.currentUserOrNull();
+                if (user != null) {
+                    user.setImgpath(newName);
+                    //重新设置user
+                    WebUtils.getSession().setAttribute("user", user);
                 }
             }
-            userService.updateById(userVo);
-            return ResultObj.UPDATE_SUCCESS;
-        } catch (BusinessException be) {
-            log.error("修改用户失败", be);
-            return new ResultObj(Constast.ERROR, be.getMessage());
-        } catch (Exception e) {
-            log.error("系统操作失败", e);
-            return ResultObj.UPDATE_ERROR;
         }
+        userService.updateById(userVo);
+        return ResultObj.UPDATE_SUCCESS;
     }
 
 }

@@ -151,58 +151,56 @@ public class LoginController {
     @RequestMapping("currentUser")
     public Map<String, Object> currentUser() {
         Map<String, Object> map = new HashMap<>();
-        try {
-            if (!StpUtil.isLogin()) {
-                map.put("code", -1);
-                map.put("msg", "未登录");
-                return map;
-            }
-            User user = (User) StpUtil.getSession().get("user");
-            if (user == null) {
-                map.put("code", -1);
-                map.put("msg", "未登录");
-                return map;
-            }
-            map.put("code", 200);
-            map.put("user", user);
-
-            // A-01 第三批：菜单可见性条件（type/available/ordernum + id IN）下沉
-            // IPermissionService.listUserMenus；登录态判定与角色 ID 收集仍留 Controller。
-            List<Permission> list;
-            // 常量前置，避免 user.type 为 null 时 NPE
-            if (Constast.USER_TYPE_SUPER.equals(user.getType())) {
-                list = permissionService.listUserMenus(true, java.util.Collections.<Integer>emptySet());
-            } else {
-                Integer userId = user.getId();
-                List<Integer> currentUserRoleIds = roleService.queryUserRoleIdsByUid(userId);
-                // 批量 IN 查询一次拿全部角色的菜单/权限ID，替代循环逐角色查询（v1.1.6 loadPermissions 同模式）
-                Set<Integer> pids = new HashSet<>(roleService.queryRolePermissionIdsByRids(currentUserRoleIds));
-                list = permissionService.listUserMenus(false, pids);
-            }
-
-            List<TreeNode> treeNodes = new ArrayList<>();
-            for (Permission p : list) {
-                Integer id = p.getId();
-                Integer pid = p.getPid();
-                String title = p.getTitle();
-                String icon = p.getIcon();
-                String href = p.getHref();
-                if (href != null && HREF_MAP.containsKey(href)) {
-                    href = HREF_MAP.get(href);
-                }
-                Boolean spread = p.getOpen() != null && p.getOpen().equals(Constast.OPEN_TRUE);
-                treeNodes.add(new TreeNode(id, pid, title, icon, href, spread));
-            }
-            List<TreeNode> menuTree = TreeNodeBuilder.build(treeNodes, 1);
-            map.put("menus", menuTree);
-
-            // 查询权限码列表（与登录时写入会话的逻辑保持一致）
-            map.put("permissions", loadPermissions(user));
-        } catch (Exception e) {
-            log.error("获取当前用户信息失败", e);
+        if (!StpUtil.isLogin()) {
             map.put("code", -1);
-            map.put("msg", "获取用户信息失败，请刷新重试");
+            map.put("msg", "未登录");
+            return map;
         }
+        User user = (User) StpUtil.getSession().get("user");
+        if (user == null) {
+            map.put("code", -1);
+            map.put("msg", "未登录");
+            return map;
+        }
+        map.put("code", 200);
+        map.put("user", user);
+
+        // A-01 第三批：菜单可见性条件（type/available/ordernum + id IN）下沉
+        // IPermissionService.listUserMenus；登录态判定与角色 ID 收集仍留 Controller。
+        List<Permission> list;
+        // 常量前置，避免 user.type 为 null 时 NPE
+        if (Constast.USER_TYPE_SUPER.equals(user.getType())) {
+            list = permissionService.listUserMenus(true, java.util.Collections.<Integer>emptySet());
+        } else {
+            Integer userId = user.getId();
+            List<Integer> currentUserRoleIds = roleService.queryUserRoleIdsByUid(userId);
+            // 批量 IN 查询一次拿全部角色的菜单/权限ID，替代循环逐角色查询（v1.1.6 loadPermissions 同模式）
+            Set<Integer> pids = new HashSet<>(roleService.queryRolePermissionIdsByRids(currentUserRoleIds));
+            list = permissionService.listUserMenus(false, pids);
+        }
+
+        List<TreeNode> treeNodes = new ArrayList<>();
+        for (Permission p : list) {
+            Integer id = p.getId();
+            Integer pid = p.getPid();
+            String title = p.getTitle();
+            String icon = p.getIcon();
+            String href = p.getHref();
+            if (href != null && HREF_MAP.containsKey(href)) {
+                href = HREF_MAP.get(href);
+            }
+            Boolean spread = p.getOpen() != null && p.getOpen().equals(Constast.OPEN_TRUE);
+            treeNodes.add(new TreeNode(id, pid, title, icon, href, spread));
+        }
+        List<TreeNode> menuTree = TreeNodeBuilder.build(treeNodes, 1);
+        map.put("menus", menuTree);
+
+        // 查询权限码列表（与登录时写入会话的逻辑保持一致）
+        map.put("permissions", loadPermissions(user));
+        // v1.8.70 / P1-1：原先这里 catch (Exception) 后塞 code=-1 + 固定文案，
+        //   异常被吞在方法内 —— 全局处理器拿不到 URI 与操作人，日志里只剩一句无上下文的 error。
+        //   现改为直接抛出：GlobalExceptionHandler 兜底返回 HTTP 200 + ResultObj{code:-1}，
+        //   前端 request.ts 对 code === -1 的处理与改造前完全一致（reject + 跳过弹窗）。
         return map;
     }
 
