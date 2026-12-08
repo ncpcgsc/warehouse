@@ -57,7 +57,7 @@ class DataExcelControllerSecurityTest {
     void importPlanIssuesScopedCodeAfterPasswordVerification() {
         when(passwordVerifyService.matchesCurrentUser("pw")).thenReturn(true);
         when(oneTimeCodeService.issue(OneTimeCodeService.SCOPE_IMPORT, 7)).thenReturn("123456");
-        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class)) {
+        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             webUtils.when(WebUtils::currentUserOrNull).thenReturn(superAdmin());
             ResultObj result = controller.importPlan("pw");
             assertEquals(Constast.OK, result.getCode());
@@ -78,7 +78,7 @@ class DataExcelControllerSecurityTest {
             ((Runnable) inv.getArgument(0)).run();   // 模拟服务层拿到维护锁后执行回调
             return Map.<String, Object>of("bus_goods", 2);
         });
-        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class)) {
+        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             webUtils.when(WebUtils::currentUserOrNull).thenReturn(superAdmin());
             ResultObj result = controller.importData("123456");
             assertEquals(Constast.OK, result.getCode());
@@ -93,7 +93,7 @@ class DataExcelControllerSecurityTest {
     void consumeNotExecutedWhenCallbackIsNotInvoked() {
         when(dataExcelService.importData(any(Runnable.class)))
                 .thenThrow(new BusinessException("系统正在执行数据维护，请稍后重试"));
-        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class)) {
+        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             webUtils.when(WebUtils::currentUserOrNull).thenReturn(superAdmin());
             assertThrows(BusinessException.class, () -> controller.importData("123456"));
         }
@@ -111,7 +111,7 @@ class DataExcelControllerSecurityTest {
             importBodyReached.set(true);
             return Map.<String, Object>of();
         });
-        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class)) {
+        try (MockedStatic<WebUtils> webUtils = mockStatic(WebUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
             webUtils.when(WebUtils::currentUserOrNull).thenReturn(superAdmin());
             assertThrows(BusinessException.class, () -> controller.importData("bad"));
         }

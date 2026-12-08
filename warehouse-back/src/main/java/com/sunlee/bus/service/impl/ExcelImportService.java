@@ -2,28 +2,17 @@ package com.sunlee.bus.service.impl;
 
 
 import lombok.extern.slf4j.Slf4j;
-import com.sunlee.bus.entity.Customer;
-import com.sunlee.bus.entity.Goods;
-import com.sunlee.bus.entity.Inport;
-import com.sunlee.bus.entity.Outbound;
-import com.sunlee.bus.entity.Provider;
-import com.sunlee.bus.service.ICustomerService;
-import com.sunlee.bus.service.IGoodsService;
-import com.sunlee.bus.service.IInportService;
-import com.sunlee.bus.service.IOutboundService;
-import com.sunlee.bus.service.IProviderService;
-import com.sunlee.bus.support.BizMonthUtils;
 import com.sunlee.bus.support.ExcelImportParseSupport;
+import com.sunlee.bus.support.ImportSnapshotSupport;
+import com.sunlee.bus.support.ImportWriteSupport;
 import com.sunlee.sys.config.ExcelDataSchema;
 import com.sunlee.sys.config.ExcelDataSchema.SheetDef;
 import com.sunlee.sys.exception.BusinessException;
 import com.sunlee.sys.service.MaintenanceGate;
-import com.sunlee.sys.service.MariadbDumpSupport;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -32,17 +21,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.File;
 import java.sql.Statement;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Excel 导入（覆盖写入）服务（v1.8.42 从 {@link DataExcelService} 拆分；v1.8.43 解析逻辑再拆到
@@ -50,12 +35,14 @@ import java.util.concurrent.TimeUnit;
  *
  * <p>职责：编排「读取 Excel → 覆盖清空 → 写入主数据与单据 → 净额重算 → 恒等式校验 → 导入前快照」。
  * 表头校验、行解析、字段值解析等纯解析逻辑委托给 {@link ExcelImportParseSupport}。
+ *
+ * <p>v1.8.74 / P1-2：单据与主数据的构造/批量写入迁至 {@link ImportWriteSupport}，
+ * 导入前快照迁至 {@link ImportSnapshotSupport}；本类只保留编排、清空白名单、主数据 ID
+ * 映射与事务边界。拆分后事务边界与净额重算调用点原样保留，回滚语义不变。
  */
 @Service
 @Slf4j
 public class ExcelImportService {
-
-    private static final DateTimeFormatter STAMP = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS");
 
     /**
      * 允许拼接进 SQL 的表名白名单（v1.8.60 防退化闸门）。
@@ -80,36 +67,7 @@ public class ExcelImportService {
             "bus_goods", "productcode");
 
     @Autowired
-    private IGoodsService goodsService;
-
-    /**
-     * v1.8.52 / T-02：统一时间源。
-     *
-     * <p>字段初值给 {@code systemDefaultZone()} 而非留 null：本类存在被直接
-     * {@code new} 出来做纯单元测试的用法（Spring 不注入），留 null 会在
-     * {@code LocalDate.now(clock)} 处 NPE。有 Spring 容器时 {@code @Autowired}
-     * 覆盖为容器内的 {@code systemClock} Bean，语义完全一致。
-     */
-    @Autowired
-    private java.time.Clock clock = java.time.Clock.systemDefaultZone();
-
-    @Autowired
-    private IProviderService providerService;
-
-    @Autowired
-    private ICustomerService customerService;
-
-    @Autowired
-    private IInportService inportService;
-
-    @Autowired
-    private IOutboundService outboundService;
-
-    @Autowired
     private JdbcTemplate jdbcTemplate;
-
-    @Autowired
-    private MariadbDumpSupport mariadbDumpSupport;
 
     @Autowired
     private StockRecomputeService stockRecomputeService;
@@ -121,12 +79,17 @@ public class ExcelImportService {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    @Value("${spring.datasource.druid.url}")
-    private String dbUrl;
-
     /** v1.8.51 / CON-08·CON-09：高危维护闸门（单飞 + 维护模式拒写 + 在途写排空） */
     @Autowired
     private MaintenanceGate maintenanceGate;
+
+    /** v1.8.74 / P1-2：单据/主数据写入块（事务内联调用，不另开事务）。 */
+    @Autowired
+    private ImportWriteSupport importWriteSupport;
+
+    /** v1.8.74 / P1-2：导入前快照（事务外，先于一切写操作）。 */
+    @Autowired
+    private ImportSnapshotSupport importSnapshotSupport;
 
     /**
      * 从固定路径读取 Excel 并<b>覆盖</b>写入系统。
@@ -236,13 +199,13 @@ public class ExcelImportService {
 
             Map<String, Integer> created = new LinkedHashMap<>();
             if (parsed.containsKey(ExcelDataSchema.SHEET_PROVIDER)) {
-                created.put("bus_provider", writeProviders(parsed.get(ExcelDataSchema.SHEET_PROVIDER)));
+                created.put("bus_provider", importWriteSupport.writeProviders(parsed.get(ExcelDataSchema.SHEET_PROVIDER)));
             }
             if (parsed.containsKey(ExcelDataSchema.SHEET_CUSTOMER)) {
-                created.put("bus_customer", writeCustomers(parsed.get(ExcelDataSchema.SHEET_CUSTOMER)));
+                created.put("bus_customer", importWriteSupport.writeCustomers(parsed.get(ExcelDataSchema.SHEET_CUSTOMER)));
             }
             if (parsed.containsKey(ExcelDataSchema.SHEET_GOODS)) {
-                created.put("bus_goods", writeGoods(parsed.get(ExcelDataSchema.SHEET_GOODS)));
+                created.put("bus_goods", importWriteSupport.writeGoods(parsed.get(ExcelDataSchema.SHEET_GOODS)));
             }
             Map<String, Integer> providerIdByName = idNameMap("bus_provider", "providername");
             Map<String, Integer> customerIdByName = idNameMap("bus_customer", "customername");
@@ -251,10 +214,10 @@ public class ExcelImportService {
 
             int inportRows = 0, salesRows = 0;
             if (parsed.containsKey(ExcelDataSchema.SHEET_INPORT)) {
-                inportRows = writeInports(parsed.get(ExcelDataSchema.SHEET_INPORT), providerIdByName, goodsIdByCode);
+                inportRows = importWriteSupport.writeInports(parsed.get(ExcelDataSchema.SHEET_INPORT), providerIdByName, goodsIdByCode);
             }
             if (parsed.containsKey(ExcelDataSchema.SHEET_SALES)) {
-                salesRows = writeSales(parsed.get(ExcelDataSchema.SHEET_SALES), customerIdByName, goodsIdByCode);
+                salesRows = importWriteSupport.writeSales(parsed.get(ExcelDataSchema.SHEET_SALES), customerIdByName, goodsIdByCode);
             }
             txOut.put("bus_inport", inportRows);
             txOut.put("bus_sales", salesRows);
@@ -273,147 +236,6 @@ public class ExcelImportService {
         log.info("[Excel导入] 覆盖导入完成 file={} inport={} sales={} snapshot={}",
                 file.getName(), result.get("bus_inport"), result.get("bus_sales"), result.get("snapshot"));
         return result;
-    }
-
-    // ------------------------------------------------------------------
-    // 各表写入
-    // ------------------------------------------------------------------
-
-    private int writeProviders(List<Map<String, Object>> rows) {
-        Map<String, Provider> byName = new LinkedHashMap<>();
-        for (Map<String, Object> rec : rows) {
-            String name = parseSupport.str(rec, "供应商名称", "供应商信息");
-            if (name.isEmpty() || byName.containsKey(name)) continue;
-            Provider p = new Provider();
-            p.setProvidername(name);
-            p.setConnectionperson(parseSupport.str(rec, "联系人", "供应商信息"));
-            p.setPhone(parseSupport.str(rec, "联系电话", "供应商信息"));
-            p.setAddress(parseSupport.str(rec, "地址", "供应商信息"));
-            p.setAvailable(1);
-            byName.put(name, p);
-        }
-        providerService.saveBatch(new ArrayList<>(byName.values()), 1000);
-        return byName.size();
-    }
-
-    private int writeCustomers(List<Map<String, Object>> rows) {
-        Map<String, Customer> byName = new LinkedHashMap<>();
-        for (Map<String, Object> rec : rows) {
-            String name = parseSupport.str(rec, "车间部门", "部门信息");
-            if (name.isEmpty() || byName.containsKey(name)) continue;
-            Customer c = new Customer();
-            c.setCustomername(name);
-            c.setConnectionperson(parseSupport.str(rec, "联系人", "部门信息"));
-            c.setPhone(parseSupport.str(rec, "联系电话", "部门信息"));
-            c.setAddress(parseSupport.str(rec, "地址", "部门信息"));
-            c.setAvailable(1);
-            byName.put(name, c);
-        }
-        customerService.saveBatch(new ArrayList<>(byName.values()), 1000);
-        return byName.size();
-    }
-
-    private int writeGoods(List<Map<String, Object>> rows) {
-        Map<String, Goods> byCode = new LinkedHashMap<>();
-        for (Map<String, Object> rec : rows) {
-            String code = parseSupport.str(rec, "产品编码", "产品信息");
-            if (code.isEmpty() || byCode.containsKey(code)) continue;
-            Goods g = new Goods();
-            g.setProductcode(code);
-            g.setGoodsname(parseSupport.str(rec, "产品名称", "产品信息"));
-            g.setSize(parseSupport.str(rec, "规格型号", "产品信息"));
-            g.setGoodspackage(parseSupport.str(rec, "单位", "产品信息"));
-            g.setStocklocation(parseSupport.str(rec, "存放位置", "产品信息"));
-            g.setDangernum(parseSupport.intVal(rec, "最低库存", "产品信息"));
-            g.setNumber(java.math.BigDecimal.ZERO);
-            g.setAvailable(1);
-            g.setIsdelete(0);
-            byCode.put(code, g);
-        }
-        goodsService.saveBatch(new ArrayList<>(byCode.values()), 1000);
-        return byCode.size();
-    }
-
-    private int writeInports(List<Map<String, Object>> rows, Map<String, Integer> providerIdByName,
-                             Map<String, Integer> goodsIdByCode) {
-        List<Inport> list = new ArrayList<>(rows.size());
-        Map<String, Integer> seenNo = new LinkedHashMap<>();
-        for (Map<String, Object> rec : rows) {
-            Inport in = new Inport();
-            String no = parseSupport.bizNo(rec, "入库单号", "入库明细");
-            parseSupport.ensureBizNoUnique(seenNo, no, rec, "入库单号", "入库明细");
-            in.setId(no);
-            Date inporttime = parseSupport.dateVal(rec, "入库日期", "入库明细");
-            in.setInporttime(inporttime);
-            String providerName = parseSupport.str(rec, "供应商", "入库明细");
-            String month = BizMonthUtils.resolveInportMonth(
-                    parseSupport.str(rec, "月份", "入库明细"), inporttime, providerName);
-            if (month == null) {
-                throw new BusinessException("工作表「入库明细」第 " + rec.get("__row") + " 行"
-                        + parseSupport.where(rec, "入库明细") + "月份不合法（应为 yyyyMM，如 202604）");
-            }
-            in.setMonth(month);
-            in.setOperateperson(parseSupport.str(rec, "仓管", "入库明细"));
-            in.setNumber(parseSupport.decimalVal(rec, "数量", "入库明细", true));
-            in.setInportprice(parseSupport.decimalVal(rec, "单价", "入库明细", false));
-            in.setProviderid(lookupOrNull(providerIdByName, providerName));
-            in.setGoodsid(lookup(goodsIdByCode, parseSupport.str(rec, "产品编码", "入库明细"),
-                    "产品编码", "入库明细", rec));
-            in.setIsdelete(0);
-            list.add(in);
-        }
-        inportService.saveBatch(list, 1000);
-        return list.size();
-    }
-
-    private int writeSales(List<Map<String, Object>> rows, Map<String, Integer> customerIdByName,
-                           Map<String, Integer> goodsIdByCode) {
-        List<Outbound> list = new ArrayList<>(rows.size());
-        Map<String, Integer> seenNo = new LinkedHashMap<>();
-        for (Map<String, Object> rec : rows) {
-            Outbound s = new Outbound();
-            String no = parseSupport.bizNo(rec, "出库单号", "出库明细");
-            parseSupport.ensureBizNoUnique(seenNo, no, rec, "出库单号", "出库明细");
-            s.setId(no);
-            Date salestime = parseSupport.dateVal(rec, "出库日期", "出库明细");
-            s.setSalestime(salestime);
-            String month = BizMonthUtils.resolve(parseSupport.str(rec, "月份", "出库明细"), salestime);
-            if (month == null) {
-                throw new BusinessException("工作表「出库明细」第 " + rec.get("__row") + " 行"
-                        + parseSupport.where(rec, "出库明细") + "月份不合法（应为 yyyyMM，如 202604）");
-            }
-            s.setMonth(month);
-            s.setOperateperson(parseSupport.str(rec, "仓管", "出库明细"));
-            s.setNumber(parseSupport.decimalVal(rec, "数量", "出库明细", true));
-            s.setSaleprice(parseSupport.decimalVal(rec, "单价", "出库明细", false));
-            Integer dept = lookupOrNull(customerIdByName, parseSupport.str(rec, "车间部门", "出库明细"));
-            s.setCustomerid(dept);
-            s.setDeptid(null);
-            s.setGoodsid(lookup(goodsIdByCode, parseSupport.str(rec, "产品编码", "出库明细"),
-                    "产品编码", "出库明细", rec));
-            s.setIsdelete(0);
-            list.add(s);
-        }
-        outboundService.saveBatch(list, 1000);
-        return list.size();
-    }
-
-    private Integer lookup(Map<String, Integer> idMap, String key, String keyName, String sheet,
-                           Map<String, Object> rec) {
-        if (key.isEmpty()) {
-            throw new BusinessException("工作表「" + sheet + "」第 " + rec.get("__row") + " 行"
-                    + parseSupport.where(rec, sheet) + "「" + keyName + "」为空");
-        }
-        Integer id = idMap.get(key);
-        if (id == null) {
-            throw new BusinessException("工作表「" + sheet + "」第 " + rec.get("__row") + " 行根据「" + keyName
-                    + "=" + key + "」未找到对应主数据，请先在对应工作表补登记后再导入");
-        }
-        return id;
-    }
-
-    private Integer lookupOrNull(Map<String, Integer> idMap, String key) {
-        return key.isEmpty() ? null : idMap.get(key);
     }
 
     private Map<String, Integer> idNameMap(String table, String nameCol) {
@@ -476,52 +298,9 @@ public class ExcelImportService {
      * 导出当前库为 SQL 快照，返回文件名。
      */
     public String snapshotCurrentDb(String prefix) {
-        File backupDir = new File("backup");
-        if (!backupDir.isDirectory()) {
-            backupDir = new File(ExcelDataSchema.BACKUP_DIR, "backup");
-            if (!backupDir.isDirectory() && !backupDir.mkdirs()) {
-                log.warn("[Excel导入] 快照目录不可用，跳过快照：{}", backupDir.getAbsolutePath());
-                return null;
-            }
-        }
-        File defaultsFile = null;
-        try {
-            defaultsFile = mariadbDumpSupport.writeDefaultsFile("mariadb-xls-");
-            // v1.8.51 / CON-12：毫秒 + UUID，避免同秒双快照生成同名文件互相覆盖；
-            // dump 日志同样按本次调用独立命名，失败时保留供排查，成功时删除。
-            String stamp = LocalDateTime.now(clock).format(STAMP);
-            String token = java.util.UUID.randomUUID().toString().substring(0, 8);
-            String name = prefix + "_" + stamp + "_" + token + ".sql";
-            File dumpLog = new File(backupDir, "excel-import_" + stamp + "_" + token + ".log");
-            ProcessBuilder pb = new ProcessBuilder(
-                    mariadbDumpSupport.resolveBin("mariadb/bin/mariadb-dump.exe"),
-                    "--defaults-extra-file=" + defaultsFile.getAbsolutePath(),
-                    "--single-transaction", "--routines", "--triggers", "--events",
-                    MariadbDumpSupport.dbNameFromUrl(dbUrl));
-            pb.redirectOutput(new File(backupDir, name));
-            pb.redirectError(dumpLog);
-            Process p = pb.start();
-            if (!p.waitFor(300, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
-                log.warn("[Excel导入] 快照超时(>300s)，将中止导入（未修改任何数据）");
-                return null;
-            }
-            if (p.exitValue() != 0) {
-                log.warn("[Excel导入] 快照失败 exit={}，将中止导入（未修改任何数据）", p.exitValue());
-                return null;
-            }
-            log.info("[Excel导入] 导入前快照已生成：{}", name);
-            if (dumpLog.isFile() && !dumpLog.delete()) {
-                log.debug("[Excel导入] 成功的 dump 日志未能清理: {}", dumpLog.getName());
-            }
-            return name;
-        } catch (Exception e) {
-            log.warn("[Excel导入] 快照异常，将中止导入（未修改任何数据）", e);
-            return null;
-        } finally {
-            if (defaultsFile != null && !defaultsFile.delete()) {
-                log.warn("无法删除临时认证文件: {}", defaultsFile.getAbsolutePath());
-            }
-        }
+        // v1.8.74 / P1-2：实现已迁入 ImportSnapshotSupport；保留本方法以兼容
+        // DataExcelService / DataPurgeService 调用与快照失败门禁（spy 可覆写）。
+        return importSnapshotSupport.snapshotCurrentDb(prefix);
     }
+
 }

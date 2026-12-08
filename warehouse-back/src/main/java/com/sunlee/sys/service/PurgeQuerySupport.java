@@ -257,14 +257,64 @@ class PurgeQuerySupport {
     }
 
     /**
+     * 允许拼进动态 SQL 的「表 + WHERE」组合白名单（v1.8.74 / P2-1）。
+     *
+     * <p>{@link #countWhere} 与 {@link #countTargetRows} 把字符串直接拼进 SQL。
+     * 当前调用方全是内部硬编码常量，无外部输入路径；但作为防御纵深，
+     * 在拼接前校验组合必须在白名单内，避免将来有人误把页面参数透传进来形成注入面。
+     * 表名与条件都必须完全相等（大小写敏感），不接受任何额外字符。
+     */
+    private static final Map<String, Set<String>> ALLOWED_WHERE = buildAllowedWhere();
+
+    private static Map<String, Set<String>> buildAllowedWhere() {
+        Map<String, Set<String>> m = new LinkedHashMap<>();
+        m.put("bus_inport", Set.of(
+                "isdelete=0 AND goodsid IS NOT NULL",
+                "isdelete=0 AND providerid IS NOT NULL",
+                "isdelete=0"));
+        m.put("bus_sales", Set.of(
+                "isdelete=0 AND goodsid IS NOT NULL",
+                "isdelete=0 AND (customerid IS NOT NULL OR deptid IS NOT NULL)",
+                "isdelete=0"));
+        m.put("bus_stock", Set.of("1=1", "customer_id IS NOT NULL"));
+        m.put("bus_goods", Set.of(
+                "isdelete=0 AND providerid IS NOT NULL",
+                "isdelete=0 AND number <> 0",
+                "isdelete=0"));
+        return Collections.unmodifiableMap(m);
+    }
+
+    /** 表 + WHERE 组合是否在白名单内（包内可见，供门禁测试断言） */
+    static boolean isAllowedWhere(String table, String whereClause) {
+        if (table == null || whereClause == null) {
+            return false;
+        }
+        Set<String> allowed = ALLOWED_WHERE.get(table);
+        return allowed != null && allowed.contains(whereClause);
+    }
+
+    /** 校验白名单，命中即返回，否则抛异常（不让非法组合进入 SQL 拼接） */
+    private static void requireAllowedWhere(String table, String whereClause) {
+        if (!isAllowedWhere(table, whereClause)) {
+            log.error("[清空数据] 拒绝非白名单 SQL 组合 table={} where={}", table, whereClause);
+            throw new BusinessException("数据引用检查被拒绝：非法的统计条件");
+        }
+    }
+
+    /**
      * 带 WHERE 条件的行数统计。<b>守卫/校验专用</b>：查询失败必须抛异常中止，
      * 不能静默当作「无引用」放过（否则守卫形同虚设）。
+     *
+     * <p><b>v1.8.74 / P2-1</b>：拼接前先过白名单，非法表/条件直接拒绝。
      */
     long countWhere(String table, String whereClause) {
+        requireAllowedWhere(table, whereClause);
         try {
             Long n = jdbcTemplate.queryForObject(
                     "SELECT COUNT(*) FROM `" + table + "` WHERE " + whereClause, Long.class);
             return n == null ? 0 : n;
+        } catch (BusinessException e) {
+            throw e;
         } catch (Exception e) {
             throw new BusinessException("数据引用检查失败（表 " + table + "），已中止：" + e.getMessage());
         }
@@ -281,6 +331,9 @@ class PurgeQuerySupport {
             case "provider": table = "bus_provider"; where = null; break;
             case "customer": table = "bus_customer"; where = null; break;
             default: return 0;
+        }
+        if (where != null) {
+            requireAllowedWhere(table, where);
         }
         try {
             Integer n = jdbcTemplate.queryForObject(

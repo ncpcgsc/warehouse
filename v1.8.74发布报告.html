@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>v1.8.74 发布报告 — 备品备件库存管理系统</title>
+<style>
+  :root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f6f7f9;--card:#fff;--brand:#1d4ed8;--ok:#15803d;--warn:#b45309;--bad:#b91c1c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
+  header{background:linear-gradient(120deg,#1e3a8a,#1d4ed8);color:#fff;border-radius:12px;padding:28px 32px;margin-bottom:24px}
+  header h1{margin:0 0 6px;font-size:26px;letter-spacing:.5px}
+  header .sub{opacity:.9;font-size:13px}
+  .badges{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:20px;padding:4px 12px;font-size:12px}
+  h2{font-size:18px;margin:32px 0 12px;padding-left:10px;border-left:4px solid var(--brand)}
+  h3{font-size:15px;margin:20px 0 8px;color:#111827}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:8px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:24px;font-weight:700;color:var(--brand)}
+  .kpi .l{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:#fff;font-size:13px}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:#f3f4f6;font-weight:600;white-space:nowrap}
+  tbody tr:nth-child(even){background:#fafafa}
+  code{background:#f3f4f6;border-radius:3px;padding:1px 5px;font-family:Consolas,Monaco,monospace;font-size:12px}
+  .ok{color:var(--ok);font-weight:600}
+  .warn{color:var(--warn);font-weight:600}
+  .muted{color:var(--muted)}
+  ul{margin:6px 0 6px 20px;padding:0}
+  li{margin:3px 0}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;font-size:13px}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  footer{margin-top:36px;text-align:center;color:var(--muted);font-size:12px}
+  @media(max-width:760px){.kpis,.split{grid-template-columns:1fr 1fr}.wrap{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>备品备件库存管理系统 · v1.8.74 发布报告</h1>
+  <div class="sub">发布日期：2026-12-08　|　基线版本：v1.8.73　|　交付类型：存量库停服换 jar（零 SQL 迁移）</div>
+  <div class="badges">
+    <span class="badge">第五轮代码评审整改收官</span>
+    <span class="badge">P1-2 上帝类拆分</span>
+    <span class="badge">全量用例 818/818</span>
+    <span class="badge">拦截实验 8/8 判别</span>
+    <span class="badge">现场已部署</span>
+  </div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="n">7</div><div class="l">整改项全部完成（P0/P1/P2）</div></div>
+  <div class="kpi"><div class="n">818</div><div class="l">全量用例通过 / 失败 0</div></div>
+  <div class="kpi"><div class="n">8 / 8</div><div class="l">拦截实验判别成功</div></div>
+  <div class="kpi"><div class="n">0</div><div class="l">SQL 迁移 / RBAC 变更 / 账本写入</div></div>
+</div>
+
+<div class="card">
+  <strong>结论：</strong>本版完成第五轮评审的 7 项建议，并补做此前暂缓的 P1-2（拆分上帝类）。所有改动均为<strong>源码结构、安全闸门与测试基线</strong>层面，未新增接口 URL、未改数据库结构、未改权限码、未写账本。现场已由 v1.8.73 平滑升级至 v1.8.74，账本只读预检与升级前基线完全一致。
+</div>
+
+<h2>一、整改项前后对照</h2>
+<table>
+<thead><tr><th style="width:110px">项</th><th>改前（v1.8.73）</th><th>改后（v1.8.74）</th><th style="width:90px">验证</th></tr></thead>
+<tbody>
+<tr><td><strong>P0-1</strong><br>凭证 fail-closed</td><td><code>MariadbDumpSupport</code> 的 <code>@Value("${…password:123456}")</code> 保留弱口令默认值；打包闸门只查 yml 与 6 个交付脚本</td><td>去掉 Java 源码默认值，配置缺失时启动即失败；打包脚本新增源码级扫描 + jar 内 <code>MariadbDumpSupport.class</code> 常量池不含 <code>123456</code></td><td class="ok">红→绿 + E1 拦截</td></tr>
+<tr><td><strong>P0-2</strong><br>开发脚本</td><td><code>package-with-db.bat</code> 硬编码 <code>DB_PASS=123456</code>；两脚本回显管理员口令</td><td>改读 <code>db.password</code> + 缺失 fail-closed；清除全部口令回显；保持 GBK + CRLF</td><td class="ok">红→绿 + E5 拦截</td></tr>
+<tr><td><strong>P2-1</strong><br>动态 SQL 白名单</td><td><code>countWhere/countTargetRows</code> 直接拼接表名与 WHERE 片段，依赖调用方传常量</td><td>新增 <code>isAllowedWhere / requireAllowedWhere</code>，按「表名 + 条件」白名单前置校验，非法组合抛 <code>BusinessException</code>；9 处调用零改动</td><td class="ok">红→绿 + E4 拦截</td></tr>
+<tr><td><strong>P1-1</strong><br>超管判定收敛</td><td>4 个 Controller 逐字重复 <code>isSuperAdmin()</code>，源码注释承认需「同步三处」</td><td>单一入口 <code>WebUtils.isSuperAdmin()</code>（fail-closed、<code>type=0</code>），14 处调用点统一；同步修正 catch 白名单与静态 mock 测试</td><td class="ok">红→绿 + E3 拦截</td></tr>
+<tr><td><strong>P1-3</strong><br>行为测试基线</td><td>117 测试类中 35 类为静态源码断言；<code>LedgerEventProjector</code>、<code>SnapshotRestoreService</code> 仅结构测试</td><td>新增账本投影、快照恢复、Excel 写入块行为测试，用 mock 依赖断言真实业务行为（事件数、blocker、口令错误不签发确认码、实体字段与去重）</td><td class="ok">+6 用例</td></tr>
+<tr><td><strong>P1-2</strong><br>拆分上帝类</td><td><code>ExcelImportService</code> 528 行 / 13 依赖，编排、写入、快照、清库混在一处</td><td>307 行 / 8 依赖；写入块 → <code>ImportWriteSupport</code>，导入前快照 → <code>ImportSnapshotSupport</code>；原类保留编排与全部门禁锚点</td><td class="ok">+10 用例 + E2/E6 拦截</td></tr>
+<tr><td><strong>P2-2</strong><br>仓库归档</td><td>根目录堆积 7 个安装包（约 1 GB）与 39 个版本化脚本</td><td>26 个历史安装包/脚本移入 <code>archive/</code>（只移不删），保留最近 2 版；同步修正 1 个历史门禁测试路径</td><td class="ok">全量回归</td></tr>
+</tbody>
+</table>
+
+<h2>二、P1-2 拆分边界与红线保留</h2>
+<div class="split">
+  <div class="card">
+    <h3>迁出的部分</h3>
+    <ul>
+      <li><code>writeProviders / writeCustomers / writeGoods / writeInports / writeSales</code> + <code>lookup / lookupOrNull</code> → <code>ImportWriteSupport</code></li>
+      <li><code>snapshotCurrentDb</code> 实现 + <code>STAMP</code> / <code>clock</code> / <code>dbUrl</code> → <code>ImportSnapshotSupport</code></li>
+      <li>两个新类均为 <code>@Component</code>，<strong>不开启事务</strong>：saveBatch 由调用方的编程式事务内联，回滚语义不变</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>刻意保留在原类（门禁锚点）</h3>
+    <ul>
+      <li><code>importData / importData(Runnable)</code> 与维护闸门锁序</li>
+      <li><code>new TransactionTemplate(transactionManager)</code> + <code>isActualTransactionActive()</code> 断言</li>
+      <li><code>purgeTables</code> 表名白名单与 <code>FOREIGN_KEY_CHECKS</code> 复位</li>
+      <li><code>idNameMap</code> 列名白名单、<code>SQL_TABLES_WHITELIST</code></li>
+      <li><code>stockRecomputeService.recomputeStock() / verifyLedgerIdentity()</code> 净额重算</li>
+      <li><code>CachePool.evictBusinessAfterCommit()</code> 提交后缓存失效</li>
+      <li><code>snapshotCurrentDb(String)</code> 作为薄委托，保留既有 spy 测试与两个调用方</li>
+    </ul>
+  </div>
+</div>
+<div class="note">
+  <strong>红线复核：</strong>事务边界仍为「① 事务外解析 → ② 事务外快照 → ③ 事务内清空/写入/重算/校验」三段式；快照先于清库事务（红线 35）；<code>adjustStock</code> 唯一写入口与全量导入例外路径未改动；6 个既有静态门禁（事务边界、SQL 白名单、FK 复位、快照失败中止、确认码锁序、账本阶段边界）全部保持通过。
+</div>
+
+<h2>三、验证矩阵</h2>
+<table>
+<thead><tr><th style="width:150px">层面</th><th>结果</th><th>证据</th></tr></thead>
+<tbody>
+<tr><td>全量单元测试</td><td class="ok">818 / 818，失败 0、错误 0、跳过 0</td><td>v1.8.73 基线 789 → 第五轮前 6 项 808 → P1-2 新增 10 项；surefire-reports XML 汇总</td></tr>
+<tr><td>先补失败测试</td><td class="ok">每项均红→绿</td><td>P0-1（2 失败）、P0-2（2 失败）、P2-1（编译失败）、P1-1（编译失败）、P1-2（编译失败）；日志 <code>_test_p*_red.log</code></td></tr>
+<tr><td>打包闸门拦截实验</td><td class="ok">8 / 8 判别，退出码均为 1</td><td>CTRL-00 正常对照成功；E1–E6 六项源码/脚本注入；E7 坏包（v1.8.73 旧 jar）报 7 项问题。逐项即时还原 + md5 逐字节校验</td></tr>
+<tr><td>安装包独立二次校验</td><td class="ok">全部通过</td><td><code>verify_zip_v1874.py</code>：清单、jar md5、6 脚本 GBK/CRLF、口令不分发、jar 内 5 个关键类、前端版本串</td></tr>
+<tr><td>现场 HTTP</td><td class="ok">首页 200；受保护端点未登录 401；8081/8082 监听</td><td>PID 4528，start.bat 就绪探测通过；验证后已 POST 退出登录</td></tr>
+<tr><td>现场账本预检</td><td class="ok">与升级前基线一致</td><td><code>readOnly=true</code>；INPORT 3890 + OUTBOUND 2893 = 6783 事件；Σgoods = Σstock = 35422.3250；globalDiffCount / custodyDiffCount = 0 / 0；新账本表 0 行</td></tr>
+<tr><td>现场数据卫生</td><td class="ok">Σ = 35422.3250；QA 探针商品 0 行</td><td>DB 只读复核，<code>bus_ledger_rebuild</code> / <code>bus_custody_flow</code> 均 0 行</td></tr>
+</tbody>
+</table>
+<p class="muted">注：预检 <code>pass=false</code> 仅由既有 3 行孤儿盘点水位（123/124/125）与 10 行存量流水归档告警构成，属 v1.8.66 阶段即已登记的历史遗留，非本版引入，已列入待业务确认清单。</p>
+
+<h2>四、交付物与部署信息</h2>
+<table>
+<thead><tr><th style="width:190px">项</th><th>值</th></tr></thead>
+<tbody>
+<tr><td>安装包</td><td><code>warehouse-v1.8.74-install.zip</code> · 408 条目 · 151.1 MB · md5 <code>42a5c3dbfff4eed0185637dfc34f7ee0</code></td></tr>
+<tr><td>后端 jar</td><td><code>warehouse-1.8.74.jar</code> · 63,841,459 B · md5 <code>2985d1d24edad51aaaee08e656a4601f</code>（与 <code>dist-package/warehouse.jar</code> 一致）</td></tr>
+<tr><td>前端产物</td><td>随 pom 版本重构建并内嵌 jar；页面版本串 <code>1.8.74</code>，无 1.8.73 残留；无调用契约变更</td></tr>
+<tr><td>文档</td><td><code>安装说明.md</code>（升 v1.8.74）、本发布报告、现场 <code>备品备件库存管理系统v1.8.74安装使用说明.md</code></td></tr>
+<tr><td>脚本</td><td><code>package_v1874.py</code>（+11 项新闸门）、<code>verify_zip_v1874.py</code>、<code>_intercept_v1874.py</code></td></tr>
+<tr><td>现场部署</td><td>备份 <code>warehouse.jar.v1.8.73.bak</code>（md5 <code>31ca7ef04cfba1686c4ebdcfa4233a41</code>）→ 换 jar → <code>start.bat</code> 启动；DB PID 10280 未重启，业务 PID 4528</td></tr>
+<tr><td>回滚</td><td>停服后用 <code>warehouse.jar.v1.8.73.bak</code> 覆盖 <code>warehouse.jar</code> 再启动，无需回退数据库</td></tr>
+</tbody>
+</table>
+
+<h2>五、变更文件清单</h2>
+<div class="card">
+  <ul>
+    <li><strong>新增源码（2）</strong>：<code>bus/support/ImportWriteSupport.java</code>、<code>bus/support/ImportSnapshotSupport.java</code></li>
+    <li><strong>改造源码（9）</strong>：<code>ExcelImportService</code>、<code>MariadbDumpSupport</code>、<code>PurgeQuerySupport</code>、<code>WebUtils</code>、4 个 Controller（超管判定收敛）、pom 版本</li>
+    <li><strong>新增测试（9）</strong>：第五轮 6 个门禁/行为测试 + P1-2 的 <code>ExcelImportSplitV1874Test</code>、<code>ImportWriteSupportBehaviorV1874Test</code>；连带修正 3 个既有测试（catch 白名单、静态 mock、归档路径）</li>
+    <li><strong>脚本与文档</strong>：2 个开发脚本、<code>安装说明.md</code>、打包/校验/拦截脚本、发布报告；<code>archive/</code> 归入 26 个历史文件</li>
+  </ul>
+</div>
+
+<div class="note">
+  <strong>待业务确认（沿用，不影响本版）：</strong>FIFO 恢复、2792 缺口 8、部门逻辑删、领料员金额权限、锁单严格模式、8082 远程采集、价格 fail-closed、5 行软删凭证、3 行孤儿盘点水位、10 行历史流水归档。
+</div>
+
+<footer>备品备件库存管理系统 · v1.8.74 发布报告 · 2026-12-08</footer>
+</div>
+</body>
+</html>

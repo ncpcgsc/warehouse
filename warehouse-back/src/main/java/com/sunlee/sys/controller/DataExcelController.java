@@ -53,7 +53,7 @@ public class DataExcelController {
      */
     @RequestMapping("verify")
     public ResultObj verify(String password) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据备份/恢复操作");
         }
         if (password == null || password.isEmpty()) {
@@ -73,7 +73,7 @@ public class DataExcelController {
      */
     @RequestMapping("export")
     public ResultObj export(Boolean force) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据备份");
         }
         Map<String, Object> r = dataExcelService.export(Boolean.TRUE.equals(force));
@@ -93,7 +93,7 @@ public class DataExcelController {
      */
     @PostMapping("import-plan")
     public ResultObj importPlan(String password) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据导入");
         }
         if (password == null || password.isEmpty()) {
@@ -120,7 +120,7 @@ public class DataExcelController {
      */
     @PostMapping("import")
     public ResultObj importData(String code) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行数据导入");
         }
         User user = WebUtils.currentUserOrNull();
@@ -136,21 +136,4 @@ public class DataExcelController {
         return out;
     }
 
-    /**
-     * 当前登录用户是否为超级管理员（{@code type=0}）。
-     *
-     * <p>v1.8.23 起由"超管 或 系统管理员角色(rid=8)"收紧为<b>仅超管</b>：
-     * 备份/恢复/导入均为破坏性数据操作，按最小权限原则只保留给超管。
-     * 与 {@code DataBackupController#isSuperAdmin} 同口径，集中改此处需同步两处。
-     */
-    private boolean isSuperAdmin() {
-        try {
-            User user = WebUtils.currentUserOrNull();
-            return user != null && user.getType() != null
-                    && user.getType().equals(Constast.USER_TYPE_SUPER);
-        } catch (Exception e) {
-            log.warn("isSuperAdmin 校验异常", e);
-            return false;
-        }
-    }
 }

@@ -30,7 +30,15 @@ public class MariadbDumpSupport {
     @Value("${spring.datasource.druid.username:root}")
     private String dbUser;
 
-    @Value("${spring.datasource.druid.password:123456}")
+    /**
+     * v1.8.74 / P0-1：去掉默认口令，与 jar 内 application.yml 的
+     * {@code password: ${DB_PASSWORD}}（无默认值，fail-closed）保持一致。
+     *
+     * <p>原为 {@code ${spring.datasource.druid.password:123456}}：当 yml 该行被覆盖或移除时，
+     * 会静默回退到弱口令，且启动期无任何告警 —— 与 fail-closed 语义矛盾。
+     * 现无默认值：缺失即启动失败，与凭证分发门禁（v1.8.69/v1.8.71）同口径。
+     */
+    @Value("${spring.datasource.druid.password}")
     private String dbPassword;
 
     /**

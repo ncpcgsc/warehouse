@@ -15,7 +15,12 @@ set "OUTPUT_DIR=%PROJECT_DIR%dist-package"
 set "ZIP_NAME=备品备件库存管理系统-安装包-含数据库.zip"
 set "JAVA_HOME=%PROJECT_DIR%jre"
 set "MARIADB_DIR=%PROJECT_DIR%mariadb"
-set "DB_PASS=123456"
+if not exist "db.password" (
+  echo [ERROR] db.password not found. Create it with the DB root password before packaging.
+  exit /b 1
+)
+set /p DB_PASS=<db.password
+set "DB_PASS=%DB_PASS: =%"
 set "APP_PORT=8081"
 set "PATH=%JAVA_HOME%\bin;%MARIADB_DIR%\bin;%PATH%"
 
@@ -94,7 +99,7 @@ echo     1. 将 ZIP 复制到目标电脑
 echo     2. 解压到任意目录
 echo     3. 双击 start.bat 即可 ^(无需 setup.bat，数据已随包内置^)
 echo   ──────────────────────────────────────
-echo   账号: admin / 123456  ^(高海玉等账号保持打包时状态^)
+echo   管理员账号与初始口令见安装说明（口令随机生成，不在脚本中回显）
 echo   数据库端口: 3306 / 应用端口: 8081
 echo ========================================
 echo.

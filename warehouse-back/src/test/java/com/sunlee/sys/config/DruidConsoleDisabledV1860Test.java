@@ -208,7 +208,8 @@ class DruidConsoleDisabledV1860Test {
     @Test
     void packagingScriptShipsExternalYml() {
         Path root = repoRoot();
-        String pkg = readFile(root.resolve("package_v1860.py"));
+        // v1.8.74 / P2-2：旧打包脚本已归档到 archive/build-scripts/（保留最近 2 版在根）
+        String pkg = readFile(root.resolve("archive/build-scripts/package_v1860.py"));
         assertTrue(pkg.contains("'application.yml'"),
                 "package_v1860.py 的 ENTRIES 未包含 application.yml —— 外部配置仍不会进入安装包");
         // 反向：不得被排除集抵消

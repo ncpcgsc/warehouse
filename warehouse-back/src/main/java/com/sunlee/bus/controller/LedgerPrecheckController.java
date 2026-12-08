@@ -51,7 +51,7 @@ public class LedgerPrecheckController {
      */
     @GetMapping("precheck")
     public ResultObj precheck() {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行账本重建预检");
         }
         Map<String, Object> report = ledgerPrecheckService.precheck();
@@ -64,20 +64,4 @@ public class LedgerPrecheckController {
         return out;
     }
 
-    /**
-     * 当前登录用户是否为超级管理员（{@code type=0}）。
-     *
-     * <p>与 {@code DataExcelController#isSuperAdmin}、
-     * {@code DataBackupController#isSuperAdmin} 同口径，集中改此处需同步三处。
-     */
-    private boolean isSuperAdmin() {
-        try {
-            User user = WebUtils.currentUserOrNull();
-            return user != null && user.getType() != null
-                    && user.getType().equals(Constast.USER_TYPE_SUPER);
-        } catch (Exception e) {
-            log.warn("isSuperAdmin 校验异常", e);
-            return false;
-        }
-    }
 }

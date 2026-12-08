@@ -49,7 +49,7 @@ public class DataPurgeController {
      */
     @RequestMapping("config")
     public ResultObj config() {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可查看数据库配置");
         }
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -67,7 +67,7 @@ public class DataPurgeController {
      */
     @RequestMapping("plan")
     public ResultObj plan(String password) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行清空数据");
         }
         ResultObj out = new ResultObj(Constast.OK, "计划已生成，请在页面输入确认码");
@@ -83,7 +83,7 @@ public class DataPurgeController {
      */
     @PostMapping("execute")
     public ResultObj execute(String code, String targets) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可执行清空数据");
         }
         java.util.List<String> targetList = new java.util.ArrayList<>();
@@ -99,10 +99,4 @@ public class DataPurgeController {
         return out;
     }
 
-    /** 仅超级管理员（与 DataExcelController / DataBackupController 完全一致） */
-    private boolean isSuperAdmin() {
-        User user = WebUtils.currentUserOrNull();
-        return user != null && user.getType() != null
-                && user.getType().equals(Constast.USER_TYPE_SUPER);
-    }
 }

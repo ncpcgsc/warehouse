@@ -69,4 +69,21 @@ public class WebUtils {
             return null;
         }
     }
+
+    /**
+     * v1.8.74 / P1-1：当前登录用户是否为超级管理员（{@code type=0}）。
+     *
+     * <p>收敛原先散落在 4 个 Controller（LedgerPrecheck / DataBackup / DataExcel / DataPurge）
+     * 的重复实现，口径统一为 {@link Constast#USER_TYPE_SUPER} 且 fail-closed：
+     * 无登录态、用户为空、取类型异常一律返回 false（破坏性数据操作只留给超管）。
+     */
+    public static boolean isSuperAdmin() {
+        try {
+            User user = currentUserOrNull();
+            return user != null && user.getType() != null
+                    && user.getType().equals(Constast.USER_TYPE_SUPER);
+        } catch (Exception ignore) {
+            return false;
+        }
+    }
 }

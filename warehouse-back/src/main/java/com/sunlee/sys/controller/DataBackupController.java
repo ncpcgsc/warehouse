@@ -61,7 +61,7 @@ public class DataBackupController {
      */
     @RequestMapping("list")
     public DataGridView list() {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new DataGridView(0L, new ArrayList<>());
         }
         List<Map<String, Object>> rows = backupRestoreService.listSnapshots();
@@ -76,7 +76,7 @@ public class DataBackupController {
      */
     @RequestMapping("snapshots")
     public ResultObj snapshots() {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可查看备份文件");
         }
         Map<String, Object> payload = new LinkedHashMap<>();
@@ -105,7 +105,7 @@ public class DataBackupController {
      */
     @RequestMapping("snapshot-delete")
     public ResultObj snapshotDelete(String files) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可整理备份文件");
         }
         List<String> names = new ArrayList<>();
@@ -132,7 +132,7 @@ public class DataBackupController {
      */
     @PostMapping("restore-plan")
     public ResultObj restorePlan(String password, String file) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可恢复数据");
         }
         ResultObj out = new ResultObj(Constast.OK, "计划已生成，请在页面输入确认码");
@@ -149,7 +149,7 @@ public class DataBackupController {
      */
     @PostMapping("restore-execute")
     public ResultObj restoreExecute(String code, String file, Boolean ackRisk) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可恢复数据");
         }
         Map<String, Object> result = backupRestoreService.execute(
@@ -169,7 +169,7 @@ public class DataBackupController {
      */
     @PostMapping("restore")
     public ResultObj restore(String file, Boolean ackRisk) {
-        if (!isSuperAdmin()) {
+        if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅管理员可恢复数据");
         }
         Map<String, Object> result = backupRestoreService.restoreLegacy(file, Boolean.TRUE.equals(ackRisk));
@@ -196,23 +196,4 @@ public class DataBackupController {
         return out;
     }
 
-    /**
-     * 当前登录用户是否为超级管理员。
-     *
-     * <p>v1.8.23 起收紧为<b>仅超管</b>（原为"超管 或 系统管理员角色 rid=8"）：
-     * 恢复操作会用备份文件覆盖当前全部数据，属最高危数据操作，按最小权限原则
-     * 只保留给超级管理员。与 {@code DataExcelController#isSuperAdmin} 同口径。
-     */
-    private boolean isSuperAdmin() {
-        try {
-            User user = WebUtils.currentUserOrNull();
-            if (user == null) {
-                return false;
-            }
-            return user.getType() != null && user.getType().equals(Constast.USER_TYPE_SUPER);
-        } catch (Exception e) {
-            log.warn("isSuperAdmin 校验异常", e);
-            return false;
-        }
-    }
 }

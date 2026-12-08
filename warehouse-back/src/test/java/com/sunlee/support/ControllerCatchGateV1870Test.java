@@ -57,13 +57,9 @@ class ControllerCatchGateV1870Test {
     private static final Map<String, Map<String, String>> WHITELIST = new LinkedHashMap<>();
 
     static {
-        // 安全 fail-closed：鉴权判定本身抛异常时必须按「非超管」处理，绝不能因异常放行。
-        WHITELIST.put("LedgerPrecheckController", single("isSuperAdmin",
-                "鉴权判定异常一律按非超管处理（fail-closed），异常不能让接口放行"));
-        WHITELIST.put("DataBackupController", single("isSuperAdmin",
-                "鉴权判定异常一律按非超管处理（fail-closed）"));
-        WHITELIST.put("DataExcelController", single("isSuperAdmin",
-                "鉴权判定异常一律按非超管处理（fail-closed）"));
+        // v1.8.74 / P1-1：三处 Controller 的 isSuperAdmin 已收敛到 WebUtils.isSuperAdmin()，
+        // 其 fail-closed catch 随方法一起迁出 Controller 层，故从本白名单移除（由
+        // SuperAdminGuardV1874Test 覆盖统一实现）。
 
         // 有意降级：左侧树 / 最大排序码加载失败时返回空树或默认值，避免整页不可用。
         WHITELIST.put("DeptController", two("loadManagerLeftTreeJson", "loadDeptMaxOrderNum",
