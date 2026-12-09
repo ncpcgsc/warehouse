@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { NoticePayload, NoticeQuery } from '@/types/notice'
 
-export function loadAllNotice(params: any) {
+export function loadAllNotice(params: NoticeQuery) {
   return request.get('/notice/loadAllNotice', { params })
 }
 
@@ -8,11 +9,11 @@ export function loadNoticeById(id: number) {
   return request.get('/notice/loadNoticeById', { params: { id } })
 }
 
-export function addNotice(data: any) {
+export function addNotice(data: NoticePayload) {
   return request.post('/notice/addNotice', data)
 }
 
-export function updateNotice(data: any) {
+export function updateNotice(data: NoticePayload) {
   return request.post('/notice/updateNotice', data)
 }
 

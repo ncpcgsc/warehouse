@@ -151,24 +151,18 @@ public class MenuController {
 
     /**
      * 加载排序码
-     * @return
+     * @return {value: 下一个可用排序码}
      */
     @RequestMapping("loadMenuMaxOrderNum")
-    public Map<String,Object> loadMenuMaxOrderNum(){
-        Map<String,Object> map = new HashMap<String,Object>();
+    public ValueResult<Integer> loadMenuMaxOrderNum(){
         try {
-            QueryWrapper<Permission> queryWrapper = new QueryWrapper<>();
-            queryWrapper.orderByDesc("ordernum");
-            IPage<Permission> page = new Page<>(1,1);
-            List<Permission> list = permissionService.page(page,queryWrapper).getRecords();
-            // v1.1.10: sys_permission.ordernum 为 DEFAULT NULL，原写法直接 +1 会拆箱 NPE
-            Integer max = list.size() > 0 ? list.get(0).getOrdernum() : null;
-            map.put("value", max == null ? 1 : max + 1);
+            // v1.8.75 / P2-4：查询与 NULL 排序码兜底下沉到 IPermissionService#nextOrderNum，
+            // Controller 只保留异常兜底（避免查询失败时前端拿不到默认值）。
+            return new ValueResult<>(permissionService.nextOrderNum());
         } catch (Exception e) {
             log.error("加载菜单最大排序码失败", e);
-            map.put("value", 1);
+            return new ValueResult<>(1);
         }
-        return map;
     }
 
     /**
@@ -184,21 +178,12 @@ public class MenuController {
 
     /**
      * 检查当前菜单是否有子菜单
-     * @param permissionVo
-     * @return
+     * @return {value: 是否存在子菜单}
      */
     @RequestMapping("checkMenuHasChildrenNode")
-    public Map<String,Object> checkMenuHasChildrenNode(PermissionVo permissionVo){
-        Map<String,Object> map = new HashMap<String, Object>();
-        QueryWrapper<Permission> queryWrapper = new QueryWrapper<>();
-        queryWrapper.eq("pid",permissionVo.getId());
-        List<Permission> list = permissionService.list(queryWrapper);
-        if (list.size()>0){
-            map.put("value",true);
-        }else {
-            map.put("value",false);
-        }
-        return map;
+    public ValueResult<Boolean> checkMenuHasChildrenNode(PermissionVo permissionVo){
+        // v1.8.75 / P2-2：查询条件下沉到 IPermissionService#hasChildren，与 deleteMenu 守卫同源
+        return new ValueResult<>(permissionService.hasChildren(permissionVo.getId()));
     }
 
     /**
@@ -218,9 +203,8 @@ public class MenuController {
         if (permissionVo == null || permissionVo.getId() == null) {
             return new ResultObj(Constast.ERROR, "菜单ID不能为空");
         }
-        QueryWrapper<Permission> childQw = new QueryWrapper<>();
-        childQw.eq("pid", permissionVo.getId());
-        if (permissionService.count(childQw) > 0) {
+        // v1.8.75 / P2-2：与 checkMenuHasChildrenNode 共用同一 Service 判定，避免两处口径漂移
+        if (permissionService.hasChildren(permissionVo.getId())) {
             return new ResultObj(Constast.ERROR, "该菜单下存在子菜单，请先删除子菜单后再删除本菜单");
         }
         permissionService.removeById(permissionVo.getId());

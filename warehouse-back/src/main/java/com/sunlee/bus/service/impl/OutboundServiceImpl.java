@@ -26,6 +26,7 @@ import com.sunlee.bus.mapper.OutboundReturnMapper;
 import com.sunlee.bus.service.IOutboundService;
 import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.support.BizMonthUtils;
+import com.sunlee.bus.support.BatchRemarkSupport;
 import com.sunlee.bus.support.BusNoGenerator;
 import com.sunlee.bus.support.GoodsLockOrder;
 import com.sunlee.bus.support.PriceResolver;
@@ -460,7 +461,7 @@ public class OutboundServiceImpl extends ServiceImpl<OutboundMapper, Outbound> i
                 outbound.setPaytype(paytype);
                 outbound.setSalestime(salestime);
                 outbound.setOperateperson(operator);
-                outbound.setRemark(rowRemark(vo.getRemark(), item.getRemark()));
+                outbound.setRemark(BatchRemarkSupport.rowRemark(vo.getRemark(), item.getRemark()));
                 outbound.setBatchno(batchNo);
                 save(outbound);
             }
@@ -470,11 +471,6 @@ public class OutboundServiceImpl extends ServiceImpl<OutboundMapper, Outbound> i
         return batchNo;
     }
 
-    /** 行级备注：行备注优先，否则用整单备注；列宽 varchar(255) 截断 */
-    private String rowRemark(String batchRemark, String itemRemark) {
-        String raw = org.apache.commons.lang3.StringUtils.isNotBlank(itemRemark)
-                ? itemRemark : org.apache.commons.lang3.StringUtils.trimToEmpty(batchRemark);
-        return raw.length() > 255 ? raw.substring(0, 255) : raw;
-    }
+    /** 行级备注取值与截断已下沉到 {@link BatchRemarkSupport#rowRemark}（v1.8.75 / P2-2）。 */
 
 }

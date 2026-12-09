@@ -1,10 +1,11 @@
 import request from '@/utils/request'
+import type { InportPayload, InportQuery } from '@/types/inport'
 
-export function loadAllInport(params: any) {
+export function loadAllInport(params: InportQuery) {
   return request.get('/inport/loadAllInport', { params })
 }
 
-export function addInport(data: any) {
+export function addInport(data: InportPayload) {
   return request.post('/inport/addInport', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
@@ -27,7 +28,7 @@ export function loadInportBatch(batchno: string) {
   return request.get('/inport/loadInportBatch', { params: { batchno } })
 }
 
-export function updateInport(data: any) {
+export function updateInport(data: InportPayload) {
   return request.post('/inport/updateInport', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
@@ -43,7 +44,7 @@ export function importInport(file: File) {
   return request.post('/inport/importInport', formData, { timeout: 120000 })
 }
 
-export function exportInport(params: any) {
+export function exportInport(params: InportQuery) {
   return request.get('/inport/exportInport', { params, responseType: 'blob' })
 }
 

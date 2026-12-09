@@ -1,0 +1,35 @@
+#!/bin/sh
+# ============================================================================
+# v1.8.75 / P1-1 : fast gate before commit
+#
+# Runs only compile + the static/gate tests (cheap, ~20s) so that the red lines
+# that are cheap to check are never committed broken. The full suite runs on
+# pre-push (see pre-push) and via tools/verify-all.bat.
+#
+# Bypass (emergency only): git commit --no-verify
+# ============================================================================
+set -e
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT/warehouse-back" || exit 1
+
+if [ -z "$JAVA_HOME" ] && [ -d "$ROOT/../jdk-21.0.6+7" ]; then
+  JAVA_HOME="$ROOT/../jdk-21.0.6+7"
+  export JAVA_HOME
+fi
+if [ -z "$JAVA_HOME" ]; then
+  echo "[pre-commit] JAVA_HOME is not set; cannot verify. Set it or use --no-verify deliberately."
+  exit 1
+fi
+
+MVN="$ROOT/../apache-maven-3.9.16/bin/mvn.cmd"
+if [ ! -f "$MVN" ]; then
+  MVN="mvn"
+fi
+
+echo "[pre-commit] compile + static gates ..."
+"$MVN" -q test \
+  -Dtest='ControllerCatchGateV1870Test,WriteEndpointMethodV1871Test,CredentialFailClosedV1874Test,DevScriptCredentialV1874Test,LedgerRebuildV1866StaticGateTest,RbacStaticGateErr01Test,V1852StaticGateTest,SchemaBaselineV1867Test' \
+  -DfailIfNoSpecifiedTests=false
+
+echo "[pre-commit] OK"

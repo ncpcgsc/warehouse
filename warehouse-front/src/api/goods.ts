@@ -1,14 +1,18 @@
 import request from '@/utils/request'
+import type { GoodsPayload, GoodsQuery } from '@/types/goods'
 
-export function loadAllGoods(params: any) {
+// v1.8.75 / P1-2：params / data 由 any 收敛为具名类型（见 types/goods.d.ts）。
+// 约束字段名与类型，不改变任何运行时行为。
+
+export function loadAllGoods(params: GoodsQuery) {
   return request.get('/goods/loadAllGoods', { params })
 }
 
-export function addGoods(data: any) {
+export function addGoods(data: GoodsPayload) {
   return request.post('/goods/addGoods', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
-export function updateGoods(data: any) {
+export function updateGoods(data: GoodsPayload) {
   return request.post('/goods/updateGoods', data, { headers: { 'Content-Type': 'application/json' } })
 }
 

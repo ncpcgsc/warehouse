@@ -102,24 +102,18 @@ public class UserController {
 
     /**
      * 加载排序码
-     * @return
+     * @return {value: 下一个可用排序码}
      */
     @RequestMapping("loadUserMaxOrderNum")
-    public Map<String,Object> loadUserMaxOrderNum(){
-        Map<String,Object> map = new HashMap<String,Object>();
+    public ValueResult<Integer> loadUserMaxOrderNum(){
         try {
-            QueryWrapper<User> queryWrapper = new QueryWrapper<User>();
-            queryWrapper.orderByDesc("ordernum");
-            IPage<User> page = new Page<>(1,1);
-            List<User> list = userService.page(page,queryWrapper).getRecords();
-            // v1.1.10: sys_user.ordernum 为 DEFAULT NULL，原写法直接 +1 会拆箱 NPE
-            Integer max = list.size() > 0 ? list.get(0).getOrdernum() : null;
-            map.put("value", max == null ? 1 : max + 1);
+            // v1.8.75 / P2-4：查询与 NULL 排序码兜底下沉到 IUserService#nextOrderNum，
+            // Controller 只保留异常兜底（避免查询失败时前端拿不到默认值）。
+            return new ValueResult<>(userService.nextOrderNum());
         } catch (Exception e) {
             log.error("加载用户最大排序码失败", e);
-            map.put("value", 1);
+            return new ValueResult<>(1);
         }
-        return map;
     }
 
     /**
@@ -143,14 +137,8 @@ public class UserController {
      * @return
      */
     @RequestMapping("changeChineseToPinyin")
-    public Map<String,Object> changeChineseToPinyin(String username){
-        Map<String,Object> map = new HashMap<String, Object>(16);
-        if (null!=username){
-            map.put("value", PinyinUtils.getPingYin(username));
-        }else {
-            map.put("value","");
-        }
-        return map;
+    public ValueResult<String> changeChineseToPinyin(String username){
+        return new ValueResult<>(null != username ? PinyinUtils.getPingYin(username) : "");
     }
 
     /**

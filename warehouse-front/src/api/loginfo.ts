@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { LoginfoPayload, LoginfoQuery } from '@/types/loginfo'
 
-export function loadAllLoginfo(params: any) {
+export function loadAllLoginfo(params: LoginfoQuery) {
   return request.get('/loginfo/loadAllLoginfo', { params })
 }
 

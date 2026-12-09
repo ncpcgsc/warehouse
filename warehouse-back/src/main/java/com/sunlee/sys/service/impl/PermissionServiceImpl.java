@@ -133,4 +133,29 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
         qw.eq("available", Constast.AVAILABLE_TRUE);
         return qw;
     }
+
+    /**
+     * v1.8.75 / P2-4：最大排序码 +1；无数据或列为 NULL 时从 1 开始（原 Controller 口径不变）。
+     *
+     * <p>{@code sys_permission.ordernum} 为 {@code DEFAULT NULL}，原实现直接 {@code max + 1}
+     * 会拆箱 NPE（v1.1.10 已修），此处保持同一兜底语义。
+     */
+    @Override
+    public Integer nextOrderNum() {
+        QueryWrapper<Permission> qw = new QueryWrapper<>();
+        qw.orderByDesc("ordernum");
+        List<Permission> list = page(new Page<>(1, 1), qw).getRecords();
+        Integer max = list.isEmpty() ? null : list.get(0).getOrdernum();
+        return max == null ? 1 : max + 1;
+    }
+
+    @Override
+    public boolean hasChildren(Integer permissionId) {
+        if (permissionId == null) {
+            return false;
+        }
+        QueryWrapper<Permission> qw = new QueryWrapper<>();
+        qw.eq("pid", permissionId);
+        return count(qw) > 0;
+    }
 }

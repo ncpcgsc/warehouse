@@ -57,6 +57,20 @@ public class Goods implements Serializable {
 
     private String description;
 
+    /**
+     * 商品档案价（v1.8.75 / P3-2 语义标注）。
+     *
+     * <p><b>现场该列全为 NULL</b>，且自 v1.8.58 起「默认单价 / 库存金额」的权威口径已改为
+     * <b>有效入库单的加权平均价</b> {@code Σ(inportprice × number) / Σ(number)}，
+     * 无有效入库单时才回落本字段（见 {@code com.sunlee.bus.support.PriceResolver}）。
+     *
+     * <p><b>因此不要把本字段当作权威价格直接读取</b>：v1.8.60 之前有 4 处路径直接回落本字段，
+     * 导致单价退化为空或 0、金额列恒为 0（详见 {@code PriceResolver} 类注释）。
+     * 需要默认单价时一律调用 {@code PriceResolver}，不要自行 {@code getPrice()} 兜底。
+     *
+     * <p>本字段是否仍有业务用途待确认（见项目记忆「待业务确认」）；在结论明确前保留列与读写，
+     * 不做物理删除。
+     */
     private BigDecimal price;
 
     private BigDecimal number;

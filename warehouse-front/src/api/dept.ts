@@ -1,18 +1,19 @@
 import request from '@/utils/request'
+import type { DeptPayload, DeptQuery } from '@/types/dept'
 
 export function loadDeptManagerLeftTreeJson() {
   return request.get('/dept/loadDeptManagerLeftTreeJson')
 }
 
-export function loadAllDept(params: any) {
+export function loadAllDept(params: DeptQuery) {
   return request.get('/dept/loadAllDept', { params })
 }
 
-export function addDept(data: any) {
+export function addDept(data: DeptPayload) {
   return request.post('/dept/addDept', data)
 }
 
-export function updateDept(data: any) {
+export function updateDept(data: DeptPayload) {
   return request.post('/dept/updateDept', data)
 }
 

@@ -66,4 +66,14 @@ public interface IUserService extends IService<User> {
      * Controller 只传 deptId。
      */
     long countByDept(Integer deptId);
+
+    /**
+     * v1.8.75 / P2-4：下一个可用排序码（当前最大值 +1，无数据或列为 NULL 时为 1）。
+     *
+     * <p>原 {@code UserController#loadUserMaxOrderNum} 在 Controller 内拼
+     * {@code orderByDesc("ordernum") + page(1,1)} 并做 NULL 兜底；
+     * 现统一由本方法持有查询条件，Controller 只保留异常兜底（与
+     * {@code IDeptService#nextOrderNum} 同一范式）。
+     */
+    Integer nextOrderNum();
 }

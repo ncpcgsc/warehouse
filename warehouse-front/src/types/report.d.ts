@@ -1,0 +1,45 @@
+/**
+ * v1.8.75 / P1-2：报表端点的查询/导出参数（替换 api/report.ts 中原有的 `params: any`）。
+ *
+ * <p>所有参数与后端 {@code ReportController} 的 {@code @RequestParam} 一一对应，
+ * 且均为 `required = false` —— 传了才生效，不传走全量/默认口径。
+ */
+
+/** 统一万能查询（入库 + 出库流水合并）参数 */
+export interface UnifiedQueryParams {
+  goodsid?: number
+  providerid?: number
+  customerid?: number
+  /** 起始时间（后端经 ReportScopeGuard 统一做区间闸门） */
+  startTime?: string
+  /** 结束时间（同上） */
+  endTime?: string
+  /** 流向：'in' 入库 / 'out' 出库 / '' 全部 */
+  type?: string
+  page?: number
+  limit?: number
+}
+
+/** 月度金额汇总导出参数（与查询端点同参数、同口径） */
+export interface MonthlySummaryExportParams {
+  /** 年份（yyyy），不传 = 全部年份 */
+  year?: string
+}
+
+/**
+ * 透视汇总（供应商采购汇总 / 部门出库汇总）导出参数。
+ *
+ * <p>注意：后端同时接受 startDate+endDate 与 year+month 两套区间，
+ * 页面传哪一套由当前筛选条件决定。
+ */
+export interface PivotExportParams {
+  startDate?: string
+  endDate?: string
+  year?: string
+  month?: string
+}
+
+/** 现有库存报表导出参数（keyword 对应页面搜索框，后端按同一口径过滤） */
+export interface InventoryReportExportParams {
+  keyword?: string
+}

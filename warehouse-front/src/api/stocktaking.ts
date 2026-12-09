@@ -78,10 +78,22 @@ export interface StocktakingQuery {
 }
 
 /**
+ * v1.8.75 / P1-2：发起盘点的提交体（替换原有的 `data: any`）。
+ *
+ * <p>后端 {@code StocktakingController#addStocktaking(@RequestBody Stocktaking)} 只取主表信息，
+ * 明细（全部商品的账面快照）由后端建单时自动生成，前端**不得**传 items。
+ */
+export interface StocktakingPayload {
+  /** 盘点名称（如「2026年9月月度盘点」），必填 */
+  title: string
+  remark?: string
+}
+
+/**
  * 分页查询盘点单
  * @param params 查询条件（page/limit/status）
  */
-export function loadAllStocktaking(params: any) {
+export function loadAllStocktaking(params: StocktakingQuery) {
   return request.get('/stocktaking/loadAllStocktaking', { params })
 }
 
@@ -97,7 +109,7 @@ export function loadStocktakingItems(stocktakingid: number) {
  * 发起盘点（仅需主表信息；后端会对全部商品拍账面快照生成明细）
  * @param data 主表信息 { title, remark }；必须显式声明 JSON 以避免 415
  */
-export function addStocktaking(data: any) {
+export function addStocktaking(data: StocktakingPayload) {
   return request.post('/stocktaking/addStocktaking', data, { headers: { 'Content-Type': 'application/json' } })
 }
 

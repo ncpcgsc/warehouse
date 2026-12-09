@@ -7,6 +7,7 @@ import cn.hutool.poi.excel.ExcelReader;
 import cn.hutool.poi.excel.ExcelUtil;
 import com.sunlee.sys.common.AppFileUtils;
 import com.sunlee.sys.common.DataGridView;
+import com.sunlee.sys.common.UploadResult;
 import com.sunlee.sys.exception.BusinessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,7 +61,7 @@ public class FileController {
      * 文件上传。仅允许图片类型。
      */
     @RequestMapping("uploadFile")
-    public Map<String, Object> uploadFile(MultipartFile mf) {
+    public UploadResult uploadFile(MultipartFile mf) {
         // 0. 文件存在性检查
         if (mf == null || mf.isEmpty()) {
             throw new BusinessException("上传文件不能为空");
@@ -126,11 +127,8 @@ public class FileController {
             log.error("文件上传失败: {}", oldName, e);
             throw new BusinessException("文件上传失败，请重试");
         }
-        Map<String, Object> map = new HashMap<>();
-        map.put("path", dirName + "/" + newName + "_temp");
-        return map;
+        return new UploadResult(dirName + "/" + newName + "_temp");
     }
-
     /**
      * 图片文件头校验（v1.8.72 / P1-4）。
      *

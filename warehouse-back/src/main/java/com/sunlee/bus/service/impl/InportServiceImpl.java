@@ -25,6 +25,7 @@ import com.sunlee.bus.mapper.OutportMapper;
 import com.sunlee.bus.service.IInportService;
 import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.support.BizMonthUtils;
+import com.sunlee.bus.support.BatchRemarkSupport;
 import com.sunlee.bus.support.BusNoGenerator;
 import com.sunlee.bus.support.GoodsLockOrder;
 import com.sunlee.sys.common.SqlRowReader;
@@ -281,7 +282,7 @@ public class InportServiceImpl extends ServiceImpl<InportMapper, Inport> impleme
                 inport.setPaytype(paytype);
                 inport.setInporttime(inporttime);
                 inport.setOperateperson(operator);
-                inport.setRemark(rowRemark(vo.getRemark(), item.getRemark()));
+                inport.setRemark(BatchRemarkSupport.rowRemark(vo.getRemark(), item.getRemark()));
                 inport.setBatchno(batchNo);
                 saveInternal(inport, provider);
             }
@@ -291,12 +292,7 @@ public class InportServiceImpl extends ServiceImpl<InportMapper, Inport> impleme
         return batchNo;
     }
 
-    /** 行级备注：行备注优先，否则用整单备注；列宽 varchar(255) 截断 */
-    private String rowRemark(String batchRemark, String itemRemark) {
-        String raw = org.apache.commons.lang3.StringUtils.isNotBlank(itemRemark)
-                ? itemRemark : org.apache.commons.lang3.StringUtils.trimToEmpty(batchRemark);
-        return raw.length() > 255 ? raw.substring(0, 255) : raw;
-    }
+    /** 行级备注取值与截断已下沉到 {@link BatchRemarkSupport#rowRemark}（v1.8.75 / P2-2）。 */
 
     /**
      * 删除进货记录（级联软删除退货记录并回滚库存）

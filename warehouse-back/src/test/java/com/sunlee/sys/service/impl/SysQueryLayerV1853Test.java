@@ -252,10 +252,12 @@ class SysQueryLayerV1853Test {
         assertTrue(menuTree.contains("new QueryWrapper"), "菜单管理树不应被本批改动");
         String permTree = methodBody("sys/controller/PermissionController.java", "public DataGridView loadPermissionManagerLeftTreeJson(");
         assertTrue(permTree.contains("new QueryWrapper"), "权限管理树不应被本批改动");
+        // v1.8.75 / P2-2：守卫查询条件下沉到 IPermissionService#hasChildren，
+        // 锚点由 childQw 迁移为 hasChildren（门禁意图不变：防止子节点守卫被误删）
         String deleteMenu = methodBody("sys/controller/MenuController.java", "public ResultObj deleteMenu(");
-        assertTrue(deleteMenu.contains("childQw"), "菜单删除子菜单守卫被误删");
+        assertTrue(deleteMenu.contains("hasChildren("), "菜单删除子菜单守卫被误删");
         String deletePerm = methodBody("sys/controller/PermissionController.java", "public ResultObj deletePermission(");
-        assertTrue(deletePerm.contains("childQw"), "权限删除子权限守卫被误删");
+        assertTrue(deletePerm.contains("hasChildren("), "权限删除子权限守卫被误删");
     }
 
     @Test

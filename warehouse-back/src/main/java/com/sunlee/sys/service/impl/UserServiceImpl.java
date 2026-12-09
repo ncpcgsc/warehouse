@@ -204,4 +204,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     static QueryWrapper<User> buildLoginnameCondition(String loginname) {
         return new QueryWrapper<User>().eq("loginname", loginname);
     }
+
+    /**
+     * v1.8.75 / P2-4：最大排序码 +1；无数据或列为 NULL 时从 1 开始（原 Controller 口径不变）。
+     *
+     * <p>{@code sys_user.ordernum} 为 {@code DEFAULT NULL}，原实现直接 {@code max + 1}
+     * 会拆箱 NPE（v1.1.10 已修），此处保持同一兜底语义。
+     */
+    @Override
+    public Integer nextOrderNum() {
+        QueryWrapper<User> qw = new QueryWrapper<>();
+        qw.orderByDesc("ordernum");
+        List<User> list = page(new Page<>(1, 1), qw).getRecords();
+        Integer max = list.isEmpty() ? null : list.get(0).getOrdernum();
+        return max == null ? 1 : max + 1;
+    }
 }

@@ -1,15 +1,16 @@
 import request from '@/utils/request'
+import type { OutboundBatchPayload, OutboundPayload, OutboundQuery } from '@/types/outbound'
 
-export function loadAllOutbound(params: any) {
+export function loadAllOutbound(params: OutboundQuery) {
   return request.get('/outbound/loadAllOutbound', { params })
 }
 
-export function addOutbound(data: any) {
+export function addOutbound(data: OutboundPayload) {
   return request.post('/outbound/addOutbound', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
-/** v1.8.10 批量出库：同一领用部门一次性出库多种商品 */
-export function addOutboundBatch(data: any) {
+/** v1.8.10 批量出库：同一领用部门一次性出库多种商品（独立契约，对应后端 OutboundBatchVo） */
+export function addOutboundBatch(data: OutboundBatchPayload) {
   return request.post('/outbound/addOutboundBatch', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
@@ -18,7 +19,7 @@ export function loadOutboundBatch(batchno: string) {
   return request.get('/outbound/loadOutboundBatch', { params: { batchno } })
 }
 
-export function updateOutbound(data: any) {
+export function updateOutbound(data: OutboundPayload) {
   return request.post('/outbound/updateOutbound', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
@@ -33,7 +34,7 @@ export function importOutbound(file: File) {
   return request.post('/outbound/importOutbound', formData, { timeout: 120000 })
 }
 
-export function exportOutbound(params: any) {
+export function exportOutbound(params: OutboundQuery) {
   return request.get('/outbound/exportOutbound', { params, responseType: 'blob' })
 }
 

@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { InventorySnapshotQuery } from '@/types/inventorySnapshot'
 
-export function loadAllInventorySnapshot(params: any) {
+export function loadAllInventorySnapshot(params: InventorySnapshotQuery) {
   return request.get('/inventorySnapshot/loadAll', { params })
 }
 

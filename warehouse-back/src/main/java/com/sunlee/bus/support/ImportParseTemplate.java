@@ -177,19 +177,21 @@ public final class ImportParseTemplate {
 
     /**
      * 标准导入成功响应。
+     *
+     * <p>v1.8.75 / P2-2：{@code code/msg} 与 {@code data.success/fail/errors} 五个字段
+     * 委托 {@link ExcelUtils#buildImportResult} 统一拼装（此前两处各持一份逐字相同的实现），
+     * 本方法只追加入库/出库专有的 {@code purged} 与 {@code months}。
+     *
+     * <p><b>字段顺序即契约</b>：委托后 data 仍为 success → fail → errors → purged → months，
+     * 与合并前逐字一致（见 {@code ResponseShapeV1875Test}）。
      */
     public static Map<String, Object> buildImportResult(int success, int fail, List<String> errors,
                                                         Integer purged, Set<String> months) {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("code", Constast.OK);
-        result.put("msg", "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("success", success);
-        data.put("fail", fail);
-        data.put("errors", errors);
+        Map<String, Object> result = ExcelUtils.buildImportResult(new LinkedHashMap<>(), success, fail, errors);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) result.get("data");
         data.put("purged", purged == null ? 0 : purged);
         data.put("months", months);
-        result.put("data", data);
         return result;
     }
 
@@ -201,6 +203,25 @@ public final class ImportParseTemplate {
         result.put("code", Constast.ERROR);
         result.put("msg", msg);
         return result;
+    }
+
+    /**
+     * 「导入已撤销」统一前缀（v1.8.75 / P2-2）。
+     *
+     * <p>入库与出库两个导入端点在事务回滚后各自拼同一句前缀（业务异常与系统异常各一处，
+     * 共 4 处）。文案必须逐字一致 —— 前端按「历史数据未发生变更」提示用户可安全重试，
+     * 措辞漂移会让用户误判是否需要补录。收敛到此处后改一处即全局生效。
+     */
+    public static final String ROLLBACK_PREFIX = "导入已撤销（历史数据未发生变更）：";
+
+    /**
+     * 构造「导入已撤销」错误条目文案（逐字保持历史口径）。
+     *
+     * @param detail 原因（业务异常 message，或固定文案「系统繁忙，请稍后重试」）
+     * @return 完整错误条目
+     */
+    public static String rollbackMessage(String detail) {
+        return ROLLBACK_PREFIX + detail;
     }
 
     /**

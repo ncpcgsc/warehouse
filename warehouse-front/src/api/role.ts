@@ -1,14 +1,15 @@
 import request from '@/utils/request'
+import type { RolePayload, RoleQuery } from '@/types/role'
 
-export function loadAllRole(params: any) {
+export function loadAllRole(params: RoleQuery) {
   return request.get('/role/loadAllRole', { params })
 }
 
-export function addRole(data: any) {
+export function addRole(data: RolePayload) {
   return request.post('/role/addRole', data)
 }
 
-export function updateRole(data: any) {
+export function updateRole(data: RolePayload) {
   return request.post('/role/updateRole', data)
 }
 

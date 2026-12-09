@@ -17,6 +17,7 @@ import com.sunlee.bus.support.GoodsValidationSupport;
 import com.sunlee.bus.vo.GoodsVo;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
+import com.sunlee.sys.common.ExistsResult;
 import com.sunlee.sys.common.OpLog;
 import com.sunlee.sys.common.ResultObj;
 import com.sunlee.sys.common.WebUtils;
@@ -146,14 +147,11 @@ public class GoodsController {
      * @return {exists: true/false}
      */
     @RequestMapping("checkProductCode")
-    public Map<String, Object> checkProductCode(String productcode, Integer id) {
-        Map<String, Object> m = new HashMap<>();
+    public ExistsResult checkProductCode(String productcode, Integer id) {
         if (productcode == null || productcode.trim().isEmpty()) {
-            m.put("exists", false);
-            return m;
+            return new ExistsResult(false);
         }
-        m.put("exists", goodsService.isProductCodeExists(productcode.trim(), id));
-        return m;
+        return new ExistsResult(goodsService.isProductCodeExists(productcode.trim(), id));
     }
 
     /**

@@ -1,14 +1,15 @@
 import request from '@/utils/request'
+import type { ProviderPayload, ProviderQuery } from '@/types/provider'
 
-export function loadAllProvider(params: any) {
+export function loadAllProvider(params: ProviderQuery) {
   return request.get('/provider/loadAllProvider', { params })
 }
 
-export function addProvider(data: any) {
+export function addProvider(data: ProviderPayload) {
   return request.post('/provider/addProvider', data, { headers: { 'Content-Type': 'application/json' } })
 }
 
-export function updateProvider(data: any) {
+export function updateProvider(data: ProviderPayload) {
   return request.post('/provider/updateProvider', data, { headers: { 'Content-Type': 'application/json' } })
 }
 

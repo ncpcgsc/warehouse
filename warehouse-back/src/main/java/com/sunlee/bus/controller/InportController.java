@@ -15,10 +15,12 @@ import com.sunlee.bus.service.IInportService;
 import com.sunlee.bus.service.IOperationLogService;
 import com.sunlee.bus.service.IProviderService;
 import com.sunlee.bus.support.InportImportSupport;
+import com.sunlee.bus.support.ImportParseTemplate;
 import com.sunlee.bus.support.NameFillSupport;
 import com.sunlee.bus.vo.InportBatchVo;
 import com.sunlee.bus.vo.InportVo;
 import com.sunlee.sys.common.DataGridView;
+import com.sunlee.sys.common.BatchSaveResult;
 import com.sunlee.sys.common.ExcelUtils;
 import com.sunlee.sys.common.ResultObj;
 import com.sunlee.sys.common.WebUtils;
@@ -126,19 +128,14 @@ public class InportController {
      * 整单事务：任一行校验失败整批回滚（含库存记账），返回批次号供前端汇总展示。
      */
     @PostMapping("addInportBatch")
-    public Map<String, Object> addInportBatch(@RequestBody InportBatchVo vo) {
+    public BatchSaveResult addInportBatch(@RequestBody InportBatchVo vo) {
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";
         int rows = vo.getItems() != null ? vo.getItems().size() : 0;
         String batchNo = inportService.saveMultiGoodsBatch(vo, operator);
         operationLogService.record("添加", "商品进货",
                 "多商品入库批次 " + batchNo + "（供应商ID=" + vo.getProviderid() + "，明细 " + rows + " 行）", operator);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("code", 200);
-        result.put("msg", "多商品入库成功");
-        result.put("batchno", batchNo);
-        result.put("rows", rows);
-        return result;
+        return new BatchSaveResult(200, "多商品入库成功", batchNo, rows);
     }
 
     /**
@@ -296,11 +293,11 @@ public class InportController {
             fail = pr.getFail();
         } catch (BusinessException e) {
             fail += pending.size();
-            errors.add(0, "导入已撤销（历史数据未发生变更）：" + e.getMessage());
+            errors.add(0, ImportParseTemplate.rollbackMessage(e.getMessage()));
         } catch (Exception e) {
             log.error("按月份导入入库数据失败", e);
             fail += pending.size();
-            errors.add(0, "导入已撤销（历史数据未发生变更）：系统繁忙，请稍后重试");
+            errors.add(0, ImportParseTemplate.rollbackMessage("系统繁忙，请稍后重试"));
         }
         return inportImportSupport.buildResult(success, fail, errors, purged, months);
     }

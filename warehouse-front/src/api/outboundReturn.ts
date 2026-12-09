@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { OutboundReturnPayload, OutboundReturnQuery } from '@/types/outboundReturn'
 
-export function loadAllOutboundReturn(params: any) {
+export function loadAllOutboundReturn(params: OutboundReturnQuery) {
   return request.get('/outboundReturn/loadAllOutboundReturn', { params })
 }
 

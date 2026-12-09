@@ -1,14 +1,15 @@
 import request from '@/utils/request'
+import type { UserPayload, UserQuery } from '@/types/user'
 
-export function loadAllUser(params: any) {
+export function loadAllUser(params: UserQuery) {
   return request.get('/user/loadAllUser', { params })
 }
 
-export function addUser(data: any) {
+export function addUser(data: UserPayload) {
   return request.post('/user/addUser', data)
 }
 
-export function updateUser(data: any) {
+export function updateUser(data: UserPayload) {
   return request.post('/user/updateUser', data)
 }
 
@@ -52,7 +53,7 @@ export function getNowUser() {
   return request.get('/user/getNowUser')
 }
 
-export function updateUserInfo(data: any) {
+export function updateUserInfo(data: UserPayload) {
   return request.post('/user/updateUserInfo', data)
 }
 

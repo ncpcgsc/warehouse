@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { OutportPayload, OutportQuery } from '@/types/outport'
 
-export function loadAllOutport(params: any) {
+export function loadAllOutport(params: OutportQuery) {
   return request.get('/outport/loadAllOutport', { params })
 }
 

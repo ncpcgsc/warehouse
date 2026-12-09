@@ -6,12 +6,16 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.entity.User;
 import com.sunlee.sys.exception.ForbiddenException;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 会话撤销与请求期账号状态兜底（v1.8.73 / P1-3）。
@@ -35,6 +39,11 @@ import java.util.concurrent.TimeUnit;
  * <p><b>失败开放约束</b>：查询账号状态失败（DB 抖动）时<b>保守放行</b>并记 WARN，
  * 不把临时故障变成全站不可用；主动撤销失败也必须记 ERROR 但不回滚管理动作
  * （会话会在下一次状态校验时收敛）。
+ *
+ * <p><b>v1.8.75 / P1-3 收紧</b>：纯 fail-open 在 DB 持续故障期间会让已停用账号
+ * 继续持有写权限（故障窗口 = 权限撤销失效窗口）。现改为<b>分级</b>：
+ * 读请求保持放行；写请求（POST/PUT/DELETE）在<b>连续</b>失败达
+ * {@link #FAIL_CLOSED_THRESHOLD} 次后 fail-closed 拒绝。单次抖动不受影响。
  */
 @Component
 @Slf4j
@@ -45,6 +54,19 @@ public class SessionRevocationSupport {
             .maximumSize(5000)
             .expireAfterWrite(30, TimeUnit.SECONDS)
             .build();
+
+    /**
+     * v1.8.75 / P1-3：连续查库失败计数（任一次成功即清零）。
+     *
+     * <p>原实现「查询失败即保守放行」在 DB 持续故障期间会让<b>已停用/已删除</b>的账号
+     * 继续持有写权限（出库、盘点、清数据），故障窗口等于权限撤销失效窗口。
+     * 现保留读路径的 fail-open（避免 DB 抖动导致全站不可用），
+     * 仅在<b>连续</b>失败达 {@link #FAIL_CLOSED_THRESHOLD} 且当前请求为写请求时改为拒绝。
+     */
+    private final AtomicInteger consecutiveStatusFailures = new AtomicInteger();
+
+    /** 连续查库失败达到该阈值后，写请求不再保守放行。 */
+    static final int FAIL_CLOSED_THRESHOLD = 3;
 
     @Autowired
     private IUserService userService;
@@ -112,22 +134,62 @@ public class SessionRevocationSupport {
             }
             throw new ForbiddenException("账号已停用或不存在，请重新登录");
         }
+        // v1.8.75 / P1-3：账号状态连续查库失败达阈值时，写请求不再保守放行。
+        // 读请求仍放行 —— DB 抖动不应让查询类页面全部 403。
+        if (consecutiveStatusFailures.get() >= FAIL_CLOSED_THRESHOLD && isWriteRequest()) {
+            log.error("[会话校验] 账号状态连续 {} 次查询失败，写请求 fail-closed 拒绝（userId={}）",
+                    consecutiveStatusFailures.get(), loginId);
+            throw new ForbiddenException("账号状态校验失败，请稍后重试");
+        }
     }
 
-    /** 读账号启用状态（带 30 秒缓存）；DB 异常时保守放行 */
+    /**
+     * 当前请求是否为写请求（POST / PUT / DELETE）。
+     *
+     * <p>v1.8.71 起写端点已统一收紧为 POST，故方法判定即可覆盖出库、盘点、清数据等
+     * 所有会改动账本的动作。无请求上下文（定时任务 / 单测直调）一律返回 false，不收紧。
+     */
+    private boolean isWriteRequest() {
+        try {
+            ServletRequestAttributes attrs = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+            if (attrs == null) {
+                return false;
+            }
+            HttpServletRequest request = attrs.getRequest();
+            if (request == null) {
+                return false;
+            }
+            String method = request.getMethod();
+            return "POST".equalsIgnoreCase(method)
+                    || "PUT".equalsIgnoreCase(method)
+                    || "DELETE".equalsIgnoreCase(method);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** 读账号启用状态（带 30 秒缓存）；DB 异常时保守放行并累加连续失败计数 */
     public boolean isActive(Integer userId) {
         if (userId == null) {
             return false;
         }
         try {
-            return Boolean.TRUE.equals(activeCache.get(userId, id -> {
+            boolean active = Boolean.TRUE.equals(activeCache.get(userId, id -> {
                 User user = userService.getById(id);
                 return user != null && Constast.AVAILABLE_TRUE.equals(user.getAvailable());
             }));
+            consecutiveStatusFailures.set(0);
+            return active;
         } catch (Exception e) {
-            log.warn("[会话校验] 查询用户 {} 状态失败，本次保守放行: {}", userId, e.getMessage());
+            int n = consecutiveStatusFailures.incrementAndGet();
+            log.warn("[会话校验] 查询用户 {} 状态失败（连续第 {} 次），本次保守放行: {}", userId, n, e.getMessage());
             return true;
         }
+    }
+
+    /** 当前连续查库失败次数（测试观测用） */
+    public int consecutiveFailures() {
+        return consecutiveStatusFailures.get();
     }
 
     /** 当前缓存条目数（测试观测用） */

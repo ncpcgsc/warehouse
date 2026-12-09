@@ -85,26 +85,11 @@ public class ReportQuerySupport {
         BigDecimal openingAmount = inportMapper.queryOpeningAmount(year);
 
         // 月度金额（ym -> 金额）；入库不含期初
-        Map<String, BigDecimal> purchaseMap = new HashMap<>();
-        for (Map<String, Object> row : inportMapper.queryMonthlyPurchaseSummary(year)) {
-            purchaseMap.put(SqlRowReader.get(row, "year") + "-" + SqlRowReader.get(row, "month"),
-                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
-        }
-        Map<String, BigDecimal> outboundMap = new HashMap<>();
-        for (Map<String, Object> row : outboundMapper.queryMonthlySalesSummary(year)) {
-            outboundMap.put(SqlRowReader.get(row, "year") + "-" + SqlRowReader.get(row, "month"),
-                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
-        }
-        Map<String, BigDecimal> outportAmountMap = new HashMap<>();
-        for (Map<String, Object> row : outportMapper.queryMonthlyOutportAmount(year)) {
-            outportAmountMap.put(String.valueOf(SqlRowReader.get(row, "ym")),
-                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
-        }
-        Map<String, BigDecimal> returnAmountMap = new HashMap<>();
-        for (Map<String, Object> row : outboundReturnMapper.queryMonthlyReturnAmount(year)) {
-            returnAmountMap.put(String.valueOf(SqlRowReader.get(row, "ym")),
-                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
-        }
+        // v1.8.75 / P2-3：四类聚合循环收敛为 amountByYearMonth / amountByYm（口径逐字不变）
+        Map<String, BigDecimal> purchaseMap = amountByYearMonth(inportMapper.queryMonthlyPurchaseSummary(year));
+        Map<String, BigDecimal> outboundMap = amountByYearMonth(outboundMapper.queryMonthlySalesSummary(year));
+        Map<String, BigDecimal> outportAmountMap = amountByYm(outportMapper.queryMonthlyOutportAmount(year));
+        Map<String, BigDecimal> returnAmountMap = amountByYm(outboundReturnMapper.queryMonthlyReturnAmount(year));
 
         // 月份并集（四类金额 map 的 key；v1.8.36 起指定年份时四类金额均按年过滤，
         // 跨年月份不再混入滚动累计，展示与累计口径一致）
@@ -129,15 +114,7 @@ public class ReportQuerySupport {
             if (year == null || year.isEmpty() || ym.startsWith(year + "-")) {
                 // 期初行插在展示范围首行之前（仅一次）
                 if (!openingRowAdded) {
-                    Map<String, Object> openingRow = new LinkedHashMap<>();
-                    openingRow.put("year", "期初");
-                    openingRow.put("month", "");
-                    openingRow.put("yearMonth", "期初");
-                    openingRow.put("purchaseAmount", openingAmount.setScale(3, RoundingMode.HALF_UP));
-                    openingRow.put("outboundAmount", BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP));
-                    openingRow.put("inventoryAmount", openingAmount.setScale(2, RoundingMode.HALF_UP));
-                    openingRow.put("opening", true);
-                    dataList.add(openingRow);
+                    dataList.add(buildOpeningRow(openingAmount));
                     openingRowAdded = true;
                 }
                 BigDecimal pa = purchaseMap.getOrDefault(ym, BigDecimal.ZERO).setScale(3, RoundingMode.HALF_UP);
@@ -157,15 +134,7 @@ public class ReportQuerySupport {
         }
         // 该年仅有期初、无任何月度单据时也补期初行（避免期初金额凭空消失）
         if (!openingRowAdded && openingAmount.signum() != 0) {
-            Map<String, Object> openingRow = new LinkedHashMap<>();
-            openingRow.put("year", "期初");
-            openingRow.put("month", "");
-            openingRow.put("yearMonth", "期初");
-            openingRow.put("purchaseAmount", openingAmount.setScale(3, RoundingMode.HALF_UP));
-            openingRow.put("outboundAmount", BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP));
-            openingRow.put("inventoryAmount", openingAmount.setScale(2, RoundingMode.HALF_UP));
-            openingRow.put("opening", true);
-            dataList.add(0, openingRow);
+            dataList.add(0, buildOpeningRow(openingAmount));
         }
 
         Map<String, Object> result = new HashMap<>();
@@ -180,6 +149,52 @@ public class ReportQuerySupport {
         result.put("totalInventory",
                 dataList.isEmpty() ? 0.0 : ((Number) dataList.get(dataList.size() - 1).get("inventoryAmount")).doubleValue());
         return result;
+    }
+
+    // ── v1.8.75 / P2-3：monthlySummary 内部提取（口径逐字不变，仅搬移） ──────────
+
+    /**
+     * 聚合结果（year + month 两列）转「yyyy-MM → 金额」Map。
+     *
+     * <p>入/出库两类汇总 SQL 返回 {@code year} 与 {@code month} 分列，
+     * 与退供/退库的 {@code ym} 单列口径不同，故拆成两个提取方法而非用 Function 泛化
+     * （泛化会让 key 拼接口径藏进调用点 lambda，反而更难核对）。
+     */
+    private static Map<String, BigDecimal> amountByYearMonth(List<Map<String, Object>> rows) {
+        Map<String, BigDecimal> map = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            map.put(SqlRowReader.get(row, "year") + "-" + SqlRowReader.get(row, "month"),
+                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
+        }
+        return map;
+    }
+
+    /** 聚合结果（ym 单列）转「yyyy-MM → 金额」Map（退供 / 退库口径）。 */
+    private static Map<String, BigDecimal> amountByYm(List<Map<String, Object>> rows) {
+        Map<String, BigDecimal> map = new HashMap<>();
+        for (Map<String, Object> row : rows) {
+            map.put(String.valueOf(SqlRowReader.get(row, "ym")),
+                    BigDecimal.valueOf(((Number) SqlRowReader.get(row, "totalAmount")).doubleValue()));
+        }
+        return map;
+    }
+
+    /**
+     * 构造期初行（原方法内两处完全同构的构造块收敛至此）。
+     *
+     * <p>两处分别是「展示范围首行之前插入」与「全年仅有期初时补行」，字段与精度完全一致：
+     * 采购金额 3 位、出库金额 3 位（恒 0）、库存金额 2 位、{@code opening=true}。
+     */
+    private static Map<String, Object> buildOpeningRow(BigDecimal openingAmount) {
+        Map<String, Object> openingRow = new LinkedHashMap<>();
+        openingRow.put("year", "期初");
+        openingRow.put("month", "");
+        openingRow.put("yearMonth", "期初");
+        openingRow.put("purchaseAmount", openingAmount.setScale(3, RoundingMode.HALF_UP));
+        openingRow.put("outboundAmount", BigDecimal.ZERO.setScale(3, RoundingMode.HALF_UP));
+        openingRow.put("inventoryAmount", openingAmount.setScale(2, RoundingMode.HALF_UP));
+        openingRow.put("opening", true);
+        return openingRow;
     }
 
     /**

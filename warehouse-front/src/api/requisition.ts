@@ -1,6 +1,7 @@
 import request from '@/utils/request'
+import type { RequisitionPayload, RequisitionQuery } from '@/types/requisition'
 
-export function loadAllRequisition(params: any) {
+export function loadAllRequisition(params: RequisitionQuery) {
   return request.get('/requisition/loadAllRequisition', { params })
 }
 
@@ -12,7 +13,7 @@ export function loadItemsBatch(ids: number[]) {
   return request.get('/requisition/loadItemsBatch', { params: { ids: ids.join(',') } })
 }
 
-export function addRequisition(data: any) {
+export function addRequisition(data: RequisitionPayload) {
   return request.post('/requisition/addRequisition', data, { headers: { 'Content-Type': 'application/json' } })
 }
 

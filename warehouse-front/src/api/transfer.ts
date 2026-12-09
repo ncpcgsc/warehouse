@@ -78,10 +78,26 @@ export interface TransferQuery {
 }
 
 /**
+ * v1.8.75 / P1-2：发起调拨的提交体（替换原有的 `data: any`）。
+ *
+ * <p>后端 {@code TransferController#addTransfer(@RequestBody Transfer)} 接收「主表 + items 明细」，
+ * 状态/申请人/申请时间由后端补默认值，前端只需提交用户填写部分。
+ */
+export interface TransferPayload {
+  /** 调出部门（bus_customer.id） */
+  fromcustomerid: number | null
+  /** 调入部门 */
+  tocustomerid: number | null
+  remark?: string
+  /** 明细（至少一行，数量必须 >0） */
+  items: TransferItemRecord[]
+}
+
+/**
  * 分页查询调拨单
  * @param params 查询条件（page/limit/customerid/status）
  */
-export function loadAllTransfer(params: any) {
+export function loadAllTransfer(params: TransferQuery) {
   return request.get('/transfer/loadAllTransfer', { params })
 }
 
@@ -97,7 +113,7 @@ export function loadTransferItems(transferid: number) {
  * 发起调拨（含明细）
  * @param data 主表 + items 明细；必须显式声明 JSON 以避免 415
  */
-export function addTransfer(data: any) {
+export function addTransfer(data: TransferPayload) {
   return request.post('/transfer/addTransfer', data, { headers: { 'Content-Type': 'application/json' } })
 }
 

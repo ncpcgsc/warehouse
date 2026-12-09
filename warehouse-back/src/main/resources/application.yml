@@ -1,9 +1,7 @@
 #配置数据源
 spring:
-  # v1.7.0：静态资源禁缓存。背景：chunk 文件名带内容 hash（内容变则名变）本可长期缓存，
-  #   但 index.html 若被浏览器/代理缓存，用户会一直加载旧 hash 的 chunk，
-  #   表现为"界面改了却不生效 / 列表不显示数据"（v1.7.0 实际发生）。
-  #   与 index.html 里的 no-cache meta 双保险；chunk 有 hash 校验，统一 no-cache 不浪费带宽。
+  # v1.7.0：静态资源禁缓存。★原因见《不变量详解.md》§32.5：index.html 被缓存会一直加载旧 hash 的
+  #   chunk（v1.7.0 实际发生「界面改了却不生效」）；chunk 有 hash 校验，统一 no-cache 不浪费带宽。
   web:
     resources:
       cache:
@@ -52,24 +50,10 @@ spring:
         - SET FOREIGN_KEY_CHECKS=1
       enable: true
     #监控配置
-      # v1.8.60 / SEC-01：默认关闭 Druid 监控页。
-      #
-      # 为什么必须「内置关闭」而不能只靠外部 application.yml 覆盖（2026-12-04 审查实测）：
-      #   仓库根的外部 application.yml 从未进入任何交付面 —— 现场 D:\Dwarehouse 无该文件、
-      #   v1.8.59 安装包（409 条目）无该文件、NAS Docker 包无该文件。现场 jar 内生效的仍是
-      #   这里的 enabled: true + login-password 默认 changeme + allow 含 192.168.0.0/16，
-      #   即局域网任意主机可用 admin/changeme 打开控制台，查看全部 SQL 文本与 Session。
-      #
-      # 为什么 SaTokenConfigure 的 ADMIN_ONLY_PREFIXES("/druid") 挡不住它：
-      #   Druid StatViewServlet 由 druid-spring-boot-starter 以 ServletRegistrationBean 注册，
-      #   属于 Servlet 注册，**不经过 DispatcherServlet**，因此 MVC 拦截器（Sa-Token 的
-      #   HandlerInterceptor）对它完全无效 —— 与 v1.8.52 已实测的 actuator 完全同因。
-      #   全项目只有 TraceIdFilter 一个 Filter，没有 /druid 的 Filter 级兜底。
-      #
-      # 处置：默认关闭（Servlet 不注册，路径不存在）。下方凭据与 allow 仅在显式
-      #   `--spring.datasource.druid.stat-view-servlet.enabled=true` 时生效；此时
-      #   **必须同时覆盖 DRUID_USER / DRUID_PASSWORD 并收窄 allow**，否则等于重新开洞。
-      #   ADMIN_ONLY_PREFIXES 与 RbacCoverageRunner 的 /druid 登记保留为纵深（不删除）。
+      # v1.8.60 / SEC-01：默认关闭 Druid 监控页（Servlet 不注册，路径不存在）。
+      # ★依据与实测证据见《不变量详解.md》§32.1：外部 yml 不进任何交付面，且
+      #   StatViewServlet 是 Servlet 注册、不走 MVC 拦截器（ADMIN_ONLY_PREFIXES 对它无效）。
+      # 开启前必须同时覆盖 DRUID_USER / DRUID_PASSWORD 并收窄 allow，否则等于重新开洞。
       stat-view-servlet:
         enabled: false
         # v1.8.69 / P1-3：移除内置弱凭据（admin/changeme）。控制台默认关闭；
@@ -109,31 +93,11 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl
 
 # v1.8.52 / O-02：指标端点。
-# 只暴露 health 与 metrics —— 严禁 "*"。
-# 暴露面控制：
-#   ① 本配置白名单只列两项；
-#   ② 管理端点跑在独立端口 8082 且**只绑 127.0.0.1**（关键闸门，见下方实测说明）；
-#   ③ SaTokenConfigure.ADMIN_ONLY_PREFIXES 保留 /actuator 登记 —— 属防御纵深：
-#      万一有人把管理端口改回主端口，MVC 侧仍有一道「仅超管」的判定；
-#   ④ RbacCoverageRunner.ADMIN_ONLY_PATHS 同步登记 → 不触发 fail-on-uncovered 阻断启动。
+# ★独立管理端口 8082 + 仅绑 127.0.0.1；暴露面只列 health,metrics（严禁 "*"）。
+# ★依据与三身份实测数据见《不变量详解.md》§32.2：actuator 映射不经过 Sa-Token 拦截器，
+#   挂在 8081 上「靠 RBAC 保护」已被实测证否，故改为网络层不可达（不依赖鉴权链路正确性）。
 # 如需临时关闭监控端点：-Dmanagement.endpoints.web.exposure.include=none
 management:
-  # ★ 独立管理端口 + 仅本机回环（v1.8.52 实测修正）
-  #
-  # 为什么不能挂在 8081 上「靠 RBAC 保护」——本版实测证否了这个假设：
-  #   Actuator 端点由 Boot 自己的 WebMvcEndpointHandlerMapping 提供，
-  #   **不经过** SaTokenConfigure 注册到 MVC 的拦截器。
-  #   实测（未登录 / 受限账号 qa_dept1 / 超管 admin 三身份）：
-  #     /actuator            → 三种身份全部 HTTP 200，返回端点索引
-  #     /actuator/health     → 三种身份全部 HTTP 200，{"status":"UP"}
-  #     /actuator/metrics    → 三种身份全部 HTTP 200，泄露 JVM 内存、磁盘、线程池等指标
-  #     /actuator/env|beans  → 未暴露：落到 MVC，被 Sa-Token 正常拒绝（说明拦截器本身没问题，
-  #                            问题在于 actuator 的映射根本不走拦截器）
-  #   即：ADMIN_ONLY_PREFIXES 里的 "/actuator" 对已暴露端点形同虚设。
-  #
-  # 处置：把管理端点整体搬到独立端口并绑定回环地址 —— 对网络完全不可达，
-  # 不依赖任何应用层鉴权链路的正确性（比「加个过滤器」更难被后续改动破坏）。
-  # 运维在同一台机器上取指标：curl http://127.0.0.1:8082/actuator/health
   server:
     port: 8082
     address: 127.0.0.1
@@ -175,10 +139,8 @@ sa-token:
   token-name: satoken
   # 绝对过期上限：24 小时后无论是否活跃都必须重新登录
   timeout: 86400
-  # v1.8.60：闲置超时。原为 -1（永不因闲置断开），共用电脑上未点退出登录时，
-  # 下一位使用者可在 24 小时内直接以原身份操作出入库凭证与清空数据。
-  # 改为 1800 秒（30 分钟无任何请求即失效），保留 timeout 作为绝对上限。
-  # 代价：长时间录入单据且中途无请求会被打断，需重新登录后继续。
+  # v1.8.60：闲置超时 1800 秒（30 分钟无请求即失效），原为 -1（永不因闲置断开）。
+  # ★取舍与代价见《不变量详解.md》§32.4：共用电脑未退出登录时，下一位使用者可越权操作凭证。
   active-timeout: 1800
   is-concurrent: true
   token-style: uuid
@@ -206,26 +168,12 @@ server:
     mime-types: text/html,text/css,text/plain,text/javascript,application/javascript,application/json
     min-response-size: 2048
 
-# v1.8.51 / ERR-01：生产环境 RBAC 覆盖率硬门禁。
-# 此前 fail-on-uncovered 只在 test profile 开启，生产默认 false —— 新增/漏配映射的端点
-# 在运行时 fail-open 放行，生产启动日志仅有 ERROR 而无兜底。现生产同样开启：
-# RbacCoverageRunner 在启动期发现任一未纳入 RBAC 映射的路径即阻断启动。
-# 注意：仅影响「应用启动」，不改变任何请求的放行/鉴权语义；
-# 当前全量映射漏配数为 0（mvn test 的 test profile 已按 true 跑过全量上下文）。
-# 如需临时灰度关闭：-Drbac.coverage.fail-on-uncovered=false
+# v1.8.51 / ERR-01 + v1.8.52 / E-01：RBAC 双门禁。
+# ★启动期 fail-on-uncovered（漏配即阻断启动）+ 运行时 deny-by-default（未登记路径一律拒绝）。
+# ★依据、5 桶分类与「可安全打开」的论证见《不变量详解.md》§32.3。
+# 应急回退：-Drbac.deny-by-default=false；灰度演练：-Drbac.deny-dry-run=true（只记 ERROR 不拒绝）。
 rbac:
   coverage:
     fail-on-uncovered: true
-  # v1.8.52 / E-01：运行时 deny-by-default。
-  # v1.8.51 的 ERR-01 只加强了「启动期」门禁，运行时语义仍是 fail-open ——
-  # 新端点漏配时，只要忽略启动告警，它依然对任意登录用户放行（历史已踩 9 次坑）。
-  # 现把方向反转：未登记且非公开/非登录豁免的路径一律拒绝并记 ERROR。
-  #
-  # 可安全打开的依据：RbacCoverageRunner 的 5 桶分类与运行期 deriveRequiredPercode==null
-  # 判定共用同一套实体白名单，启动期实测「漏配 0 条」意味着不会有请求落进拒绝分支；
-  # PUBLIC_PATHS 与 LOGIN_ONLY_PATHS 已收敛为单一真源，清单漂移在结构上不可能。
-  #
-  # 应急回退：-Drbac.deny-by-default=false（恢复 v1.8.51 的 WARN+放行行为）
-  # 灰度演练：-Drbac.deny-dry-run=true（只记 ERROR 不拒绝）
   deny-by-default: true
   deny-dry-run: false

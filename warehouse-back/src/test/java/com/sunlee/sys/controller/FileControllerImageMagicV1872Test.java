@@ -58,8 +58,8 @@ class FileControllerImageMagicV1872Test {
         };
         MockMultipartFile image = new MockMultipartFile("mf", "ok.png", "image/png", png);
 
-        java.util.Map<?, ?> result = assertDoesNotThrow(() -> controller.uploadFile(image));
-        String relativePath = result.get("path").toString();
+        com.sunlee.sys.common.UploadResult result = assertDoesNotThrow(() -> controller.uploadFile(image));
+        String relativePath = result.getPath();
         assertTrue(Files.exists(tempDir.resolve(relativePath)), "合法图片应成功落盘");
     }
 
@@ -93,8 +93,8 @@ class FileControllerImageMagicV1872Test {
             }
         };
 
-        java.util.Map<?, ?> result = assertDoesNotThrow(() -> controller.uploadFile(oneByte));
-        assertTrue(Files.exists(tempDir.resolve(result.get("path").toString())),
+        com.sunlee.sys.common.UploadResult result = assertDoesNotThrow(() -> controller.uploadFile(oneByte));
+        assertTrue(Files.exists(tempDir.resolve(result.getPath())),
                 "分片输入流中的合法 PNG 不应被短读误判");
     }
 }

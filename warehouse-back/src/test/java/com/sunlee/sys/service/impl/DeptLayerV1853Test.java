@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
 import com.sunlee.sys.common.ResultObj;
+import com.sunlee.sys.common.ValueResult;
 import com.sunlee.sys.controller.DeptController;
 import com.sunlee.sys.entity.Dept;
 import com.sunlee.sys.service.IDeptService;
@@ -88,11 +89,11 @@ class DeptLayerV1853Test {
     void nextOrderNumDelegatesAndFallsBack() {
         IDeptService ok = mock(IDeptService.class);
         when(ok.nextOrderNum()).thenReturn(7);
-        assertEquals(7, controller(ok, mock(IUserService.class)).loadDeptMaxOrderNum().get("value"));
+        assertEquals(7, controller(ok, mock(IUserService.class)).loadDeptMaxOrderNum().getValue());
 
         IDeptService broken = mock(IDeptService.class);
         when(broken.nextOrderNum()).thenThrow(new RuntimeException("db down"));
-        assertEquals(1, controller(broken, mock(IUserService.class)).loadDeptMaxOrderNum().get("value"));
+        assertEquals(1, controller(broken, mock(IUserService.class)).loadDeptMaxOrderNum().getValue());
     }
 
     @Test
@@ -102,8 +103,8 @@ class DeptLayerV1853Test {
         DeptVo vo = vo();
         vo.setId(7);
         when(ds.hasChildren(7)).thenReturn(true);
-        Map<String, Object> r = controller(ds, mock(IUserService.class)).checkDeptHasChildrenNode(vo);
-        assertEquals(true, r.get("value"));
+        ValueResult<Boolean> r = controller(ds, mock(IUserService.class)).checkDeptHasChildrenNode(vo);
+        assertEquals(true, r.getValue());
         verify(ds).hasChildren(7);
     }
 

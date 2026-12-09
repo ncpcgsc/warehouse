@@ -10,6 +10,7 @@ import com.sunlee.sys.common.DataGridView;
 import com.sunlee.sys.common.ResultObj;
 import com.sunlee.sys.common.TreeNode;
 import com.sunlee.sys.common.TreeNodeBuilder;
+import com.sunlee.sys.common.ValueResult;
 import com.sunlee.sys.entity.Dept;
 import com.sunlee.sys.service.IDeptService;
 import com.sunlee.sys.service.IUserService;
@@ -100,20 +101,18 @@ public class DeptController {
 
     /**
      * 加载排序码
-     * @return
+     * @return {value: 下一个可用排序码}
      */
     @RequestMapping("loadDeptMaxOrderNum")
-    public Map<String,Object> loadDeptMaxOrderNum(){
-        Map<String,Object> map = new HashMap<String,Object>();
+    public ValueResult<Integer> loadDeptMaxOrderNum(){
         try {
             // v1.8.53 候选 / A-01：查询与 NULL 排序码兜底下沉到 IDeptService#nextOrderNum，
             // Controller 只保留异常兜底（避免查询失败时前端拿不到默认值）。
-            map.put("value", deptService.nextOrderNum());
+            return new ValueResult<>(deptService.nextOrderNum());
         } catch (Exception e) {
             log.error("加载部门最大排序码失败", e);
-            map.put("value", 1);
+            return new ValueResult<>(1);
         }
-        return map;
     }
 
     /**
@@ -129,15 +128,12 @@ public class DeptController {
 
     /**
      * 检查当前部门是否有子部门
-     * @param deptVo
-     * @return
+     * @return {value: 是否存在子部门}
      */
     @RequestMapping("checkDeptHasChildrenNode")
-    public Map<String,Object> checkDeptHasChildrenNode(DeptVo deptVo){
-        Map<String,Object> map = new HashMap<String, Object>();
+    public ValueResult<Boolean> checkDeptHasChildrenNode(DeptVo deptVo){
         // v1.8.53 候选 / A-01：与 deleteDept 的子部门守卫共用同一 Service 判定，避免两处口径漂移
-        map.put("value", deptService.hasChildren(deptVo.getId()));
-        return map;
+        return new ValueResult<>(deptService.hasChildren(deptVo.getId()));
     }
 
     /**

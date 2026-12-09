@@ -1,4 +1,10 @@
 import request from '@/utils/request'
+import type {
+  InventoryReportExportParams,
+  MonthlySummaryExportParams,
+  PivotExportParams,
+  UnifiedQueryParams
+} from '@/types/report'
 
 export function inportAnalysis(type: string, startDate: string, endDate: string) {
   return request.get('/report/inportAnalysis', { params: { type, startDate, endDate } })
@@ -31,7 +37,7 @@ export function inventoryReport() {
  * 统一万能查询：入库 + 出库 流水合并。
  * @param params goodsid / providerid / customerid / startTime / endTime / type(in|out|'') / page / limit
  */
-export function unifiedQuery(params: any) {
+export function unifiedQuery(params: UnifiedQueryParams) {
   return request.get('/report/unifiedQuery', { params })
 }
 
@@ -39,18 +45,18 @@ export function unifiedQuery(params: any) {
 // 与查询端点同参数、同口径；后端按当前筛选条件生成 xlsx，含合计行。
 // 大表导出放宽到 60s，避免全局 15s 超时截断（后端事务不受前端超时影响，但会误报失败）。
 
-export function exportMonthlySummary(params: any = {}) {
+export function exportMonthlySummary(params: MonthlySummaryExportParams = {}) {
   return request.get('/report/exportMonthlySummary', { params, responseType: 'blob', timeout: 60000 })
 }
 
-export function exportProviderPurchaseSummary(params: any) {
+export function exportProviderPurchaseSummary(params: PivotExportParams) {
   return request.get('/report/exportProviderPurchaseSummary', { params, responseType: 'blob', timeout: 60000 })
 }
 
-export function exportDeptOutboundSummary(params: any) {
+export function exportDeptOutboundSummary(params: PivotExportParams) {
   return request.get('/report/exportDeptOutboundSummary', { params, responseType: 'blob', timeout: 60000 })
 }
 
-export function exportInventoryReport(params: any = {}) {
+export function exportInventoryReport(params: InventoryReportExportParams = {}) {
   return request.get('/report/exportInventoryReport', { params, responseType: 'blob', timeout: 60000 })
 }

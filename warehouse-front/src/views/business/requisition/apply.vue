@@ -361,6 +361,12 @@ async function submit() {
     ElMessage.warning('请至少添加一项备件')
     return
   }
+  // v1.8.75 / P1-2：formRef.validate() 已保证必填，此处再显式窄化一次，
+  // 使 payload 的 customerid 在类型上收敛为 number（同时防止校验被绕过时提交 null）。
+  if (form.customerid == null) {
+    ElMessage.warning('请选择领用部门')
+    return
+  }
   if (form.items.some((i: any) => !i.number || i.number <= 0)) {
     ElMessage.warning('数量必须大于0')
     return

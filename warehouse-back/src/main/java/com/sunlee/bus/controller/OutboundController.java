@@ -15,13 +15,13 @@ import com.sunlee.bus.service.ICustomerService;
 import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.service.IOperationLogService;
 import com.sunlee.bus.service.IOutboundService;
-import com.sunlee.bus.support.BizMonthUtils;
-import com.sunlee.bus.support.ImportBatchSupport;
+import com.sunlee.bus.support.ImportParseTemplate;
 import com.sunlee.bus.support.NameFillSupport;
 import com.sunlee.bus.support.OutboundImportSupport;
 import com.sunlee.bus.vo.OutboundVo;
 import com.sunlee.bus.vo.OutboundBatchVo;
 import com.sunlee.sys.common.DataGridView;
+import com.sunlee.sys.common.BatchSaveResult;
 import com.sunlee.sys.common.ResultObj;
 import com.sunlee.sys.common.WebUtils;
 import com.sunlee.sys.common.Constast;
@@ -166,19 +166,14 @@ public class OutboundController {
      * 权限沿用 outbound:create（"addOutboundBatch" 含 "add" 由通用关键词推导，无需新增权限码）。
      */
     @PostMapping("addOutboundBatch")
-    public Map<String, Object> addOutboundBatch(@RequestBody OutboundBatchVo vo) {
+    public BatchSaveResult addOutboundBatch(@RequestBody OutboundBatchVo vo) {
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";
         int rows = vo.getItems() != null ? vo.getItems().size() : 0;
         String batchNo = outboundService.saveMultiGoodsOutbound(vo, operator);
         operationLogService.record("添加", "备品备件出库",
                 "批量出库批次 " + batchNo + "（部门ID=" + vo.getCustomerid() + "，明细 " + rows + " 行）", operator);
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("code", 200);
-        result.put("msg", "批量出库成功");
-        result.put("batchno", batchNo);
-        result.put("rows", rows);
-        return result;
+        return new BatchSaveResult(200, "批量出库成功", batchNo, rows);
     }
 
     /**
@@ -338,18 +333,18 @@ public class OutboundController {
         }
 
         // 行数上限（v1.8.32 P3-4 口径）：超限直接拒绝，避免超大事务
-        if (pending.size() > ImportBatchSupport.MAX_TOTAL_ROWS) {
+        // v1.8.75 / P2-2：校验与文案收敛到 ImportParseTemplate（与入库端同一口径，逐字一致）
+        String rowLimitMsg = ImportParseTemplate.checkRowLimit(pending.size());
+        if (rowLimitMsg != null) {
             fail += pending.size();
-            errors.add("本次导入 " + pending.size() + " 行，超过单次上限 "
-                    + ImportBatchSupport.MAX_TOTAL_ROWS + " 行，请拆分文件后分次导入（未清空任何数据）");
+            errors.add(rowLimitMsg);
             return ExcelUtils.buildImportResult(result, success, fail, errors);
         }
         // 月份数上限：月份列若被误填成日期序列，清空范围会覆盖整库 —— 不可挽回的账本事故
-        if (months.size() > BizMonthUtils.MAX_PURGE_MONTHS) {
+        String monthLimitMsg = ImportParseTemplate.checkMonthLimit(months);
+        if (monthLimitMsg != null) {
             fail += pending.size();
-            errors.add("本次导入涉及 " + months.size() + " 个月份（" + String.join("、", months)
-                    + "），超过单次上限 " + BizMonthUtils.MAX_PURGE_MONTHS
-                    + " 个，请确认月份列格式后分次导入（未清空任何数据）");
+            errors.add(monthLimitMsg);
             return ExcelUtils.buildImportResult(result, success, fail, errors);
         }
 
@@ -360,11 +355,11 @@ public class OutboundController {
             success = pending.size();
         } catch (BusinessException e) {
             fail += pending.size();
-            errors.add(0, "导入已撤销（历史数据未发生变更）：" + e.getMessage());
+            errors.add(0, ImportParseTemplate.rollbackMessage(e.getMessage()));
         } catch (Exception e) {
             log.error("按月份导入出库数据失败", e);
             fail += pending.size();
-            errors.add(0, "导入已撤销（历史数据未发生变更）：系统繁忙，请稍后重试");
+            errors.add(0, ImportParseTemplate.rollbackMessage("系统繁忙，请稍后重试"));
         }
         Map<String, Object> res = ExcelUtils.buildImportResult(result, success, fail, errors);
         // 回显清空口径，便于前端提示"本次覆盖哪些月份、替换了多少条历史数据"
