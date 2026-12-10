@@ -124,10 +124,12 @@ public class GoodsImportSupport {
             operationLogService.record("导入", "商品管理", "Excel 导入商品，成功 " + success + " 条，失败 " + c.getFail() + " 条", operator);
         }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("success", success);
-        data.put("fail", c.getFail());
-        data.put("errors", errors);
+        // v1.8.76：data 的 {success,fail,errors} 结构改由 ExcelUtils.buildImportResult 统一拼装
+        // （与供应商导入、出入库导入同一出口），消除第三份逐字相同的手写实现。
+        // data 字段顺序仍为 success → fail → errors，与改造前一致。
+        Map<String, Object> built = ExcelUtils.buildImportResult(new LinkedHashMap<>(), success, c.getFail(), errors);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> data = (Map<String, Object>) built.get("data");
         return data;
     }
 

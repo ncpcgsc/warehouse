@@ -308,7 +308,6 @@ public class OutboundController {
      */
     @PostMapping("importOutbound")
     public Map<String, Object> importSales(@RequestParam("file") MultipartFile file) {
-        Map<String, Object> result = new LinkedHashMap<>();
         List<String> errors = new ArrayList<>();
         User user = WebUtils.currentUserOrNull();
         String operator = user != null ? user.getName() : "未知用户";
@@ -318,9 +317,13 @@ public class OutboundController {
             pr = outboundImportSupport.parse(file, operator, errors);
         } catch (IOException e) {
             log.error("解析出库 Excel 失败", e);
-            result.put("code", Constast.ERROR);
-            result.put("msg", "文件解析失败：" + e.getMessage());
-            return ExcelUtils.buildImportResult(result, 0, 0, errors);
+            // v1.8.76：此处原先预设 code=ERROR/msg 后又交给 ExcelUtils.buildImportResult 拼装，
+            // 而该方法会无条件 put("code", Constast.OK) 覆盖调用方预设的错误码 → 前端
+            // request.ts 按 `code === -1` 判失败，收到 200 便走成功分支，用户看到
+            // 「导入完成：成功 0 条，失败 0 条」的真实错误被静默吞掉。
+            // 现与入库端（InportController → ImportParseTemplate.buildErrorResult）统一走
+            // 失败响应出口：code=-1 + 错误文案，data 不再出现，字段与入库端逐字一致。
+            return ImportParseTemplate.buildErrorResult("文件解析失败：" + e.getMessage());
         }
 
         List<Outbound> pending = pr.getPending();
@@ -328,8 +331,12 @@ public class OutboundController {
         int fail = pr.getFailCount();
         int success = 0;
 
+        // v1.8.76：统一走 ImportParseTemplate.buildImportResult（与入库端同一出口）。
+        // 该方法委托 ExcelUtils 拼装 code/msg/data.success/fail/errors，并追加入库/出库专有的
+        // purged 与 months，data 字段顺序仍为 success → fail → errors → purged → months，
+        // 与改造前逐字一致（见 ResponseShapeV1875Test）。
         if (pending.isEmpty()) {
-            return ExcelUtils.buildImportResult(result, success, fail, errors);
+            return ImportParseTemplate.buildImportResult(success, fail, errors, 0, months);
         }
 
         // 行数上限（v1.8.32 P3-4 口径）：超限直接拒绝，避免超大事务
@@ -338,14 +345,14 @@ public class OutboundController {
         if (rowLimitMsg != null) {
             fail += pending.size();
             errors.add(rowLimitMsg);
-            return ExcelUtils.buildImportResult(result, success, fail, errors);
+            return ImportParseTemplate.buildImportResult(success, fail, errors, 0, months);
         }
         // 月份数上限：月份列若被误填成日期序列，清空范围会覆盖整库 —— 不可挽回的账本事故
         String monthLimitMsg = ImportParseTemplate.checkMonthLimit(months);
         if (monthLimitMsg != null) {
             fail += pending.size();
             errors.add(monthLimitMsg);
-            return ExcelUtils.buildImportResult(result, success, fail, errors);
+            return ImportParseTemplate.buildImportResult(success, fail, errors, 0, months);
         }
 
         // 单事务内「清空本次涉及月份 → 写入新数据」；任一行失败整批回滚
@@ -361,13 +368,8 @@ public class OutboundController {
             fail += pending.size();
             errors.add(0, ImportParseTemplate.rollbackMessage("系统繁忙，请稍后重试"));
         }
-        Map<String, Object> res = ExcelUtils.buildImportResult(result, success, fail, errors);
         // 回显清空口径，便于前端提示"本次覆盖哪些月份、替换了多少条历史数据"
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = (Map<String, Object>) res.get("data");
-        data.put("purged", purged == null ? 0 : purged);
-        data.put("months", months);
-        return res;
+        return ImportParseTemplate.buildImportResult(success, fail, errors, purged, months);
     }
 }
 

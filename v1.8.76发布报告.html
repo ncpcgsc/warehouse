@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>v1.8.76 发布报告 — 备品备件库存管理系统</title>
+<style>
+  :root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--bg:#f6f7f9;--card:#fff;--brand:#1d4ed8;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--soft:#eff6ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.7 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 64px}
+  header{background:linear-gradient(120deg,#1e3a8a,#1d4ed8);color:#fff;border-radius:12px;padding:28px 32px;margin-bottom:24px}
+  header h1{margin:0 0 6px;font-size:26px;letter-spacing:.5px}
+  header .sub{opacity:.9;font-size:13px}
+  .badges{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);border-radius:20px;padding:4px 12px;font-size:12px}
+  h2{font-size:18px;margin:32px 0 12px;padding-left:10px;border-left:4px solid var(--brand)}
+  h3{font-size:15px;margin:20px 0 8px;color:#111827}
+  .lead{color:var(--muted);margin:0 0 12px;font-size:13px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:16px}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:8px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+  .kpi .n{font-size:24px;font-weight:700;color:var(--brand)}
+  .kpi .l{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;background:var(--card);font-size:13px}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:#f3f4f6;font-weight:600;white-space:nowrap}
+  tbody tr:nth-child(even){background:#fafafa}
+  code{background:#f3f4f6;border-radius:3px;padding:1px 5px;font-family:Consolas,Monaco,monospace;font-size:12px}
+  .ok{color:var(--ok);font-weight:600}
+  .warn{color:var(--warn);font-weight:600}
+  .bad{color:var(--bad);font-weight:600}
+  .muted{color:var(--muted)}
+  ul{margin:6px 0 6px 20px;padding:0}
+  li{margin:3px 0}
+  .note{background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:12px 16px;font-size:13px;margin-bottom:14px}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .flow{background:var(--soft);border:1px solid #bfdbfe;border-radius:8px;padding:12px 16px;font-size:13px;margin-bottom:14px}
+  footer{margin-top:36px;text-align:center;color:var(--muted);font-size:12px}
+  @media(max-width:760px){.kpis,.split{grid-template-columns:1fr 1fr}.wrap{padding:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>备品备件库存管理系统 · v1.8.76 发布报告</h1>
+  <div class="sub">发布日期：2026-12-10　|　基线版本：v1.8.75　|　交付类型：存量库停服换 jar（零 SQL 迁移）</div>
+  <div class="badges">
+    <span class="badge">第七轮代码评审整改</span>
+    <span class="badge">1 项真实缺陷修复</span>
+    <span class="badge">全量用例 874/874</span>
+    <span class="badge">拦截实验判别成功</span>
+    <span class="badge">现场已部署</span>
+  </div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="n">1</div><div class="l">真实缺陷修复（静默失败）</div></div>
+  <div class="kpi"><div class="n">874</div><div class="l">全量用例通过 / 失败 0</div></div>
+  <div class="kpi"><div class="n">12 → 11</div><div class="l">跨文件重复组数</div></div>
+  <div class="kpi"><div class="n">0</div><div class="l">SQL 迁移 / RBAC 变更 / 账本写入</div></div>
+</div>
+
+<div class="card">
+  <strong>结论：</strong>本版修复了一处此前静态扫描未能覆盖的<strong>真实缺陷</strong>——出库 Excel 导入「文件解析失败」时错误码被后续拼装逻辑覆盖为 200，导致前端按成功分支处理、真实错误被静默吞掉；修复后出库端与入库端走同一标准出口。同时完成三项跨文件重复治理（导入响应拼装收敛到单一出口）。所有改动均在<strong>源码结构与响应拼装</strong>层面，<strong>未新增接口 URL、未改数据库结构、未改权限码、未写账本</strong>。前端随 pom 升版重构建并内嵌于 jar（版本串 1.8.76）。现场已由 v1.8.75 平滑升级至 v1.8.76，账本恒等式与升级前基线完全一致。
+</div>
+
+<h2>一、本轮修复的真实缺陷</h2>
+<p class="lead">本轮先按红线「先疑断言与脚本、再疑代码」重新扫描 v1.8.75 基线，逐点回读定性：高频命中项中 <code>v-html</code>（HTML 注释残留）、<code>PermCodeEnum</code> 标记（Javadoc 说明）、循环内数据库调用（账本原子性必需）、三个删除守卫（引用对象不同，抽象反而降低可读性）均为误报，予以排除；最终定位到一处真实缺陷。</p>
+
+<table>
+  <thead><tr><th>项</th><th>内容</th></tr></thead>
+  <tbody>
+    <tr><td>现象</td><td>出库 Excel 导入上传非 Excel 文件时，界面提示「导入完成：成功 0 条，失败 0 条」，而不是真实错误信息</td></tr>
+    <tr><td>根因</td><td><code>OutboundController</code> 先预设 <code>code=Constast.ERROR</code>（-1）与错误文案，再交给 <code>ExcelUtils.buildImportResult</code> 拼装；而该方法<strong>无条件执行 <code>put("code", Constast.OK)</code></strong>，把预设的 -1 覆盖为 200，并把 <code>msg</code> 改成「导入完成」</td></tr>
+    <tr><td>放大路径</td><td>前端 <code>request.ts</code> 按 <code>code === -1</code> 判定失败；收到 200 便走<strong>成功分支</strong> → 真实错误被静默吞掉</td></tr>
+    <tr><td>影响面</td><td>精确到 <code>OutboundController</code> 一处（入库端本就走 <code>buildErrorResult</code>，不受影响）</td></tr>
+    <tr><td>修复</td><td>出库端改走 <code>ImportParseTemplate.buildErrorResult</code>，与入库端<strong>同一标准出口</strong></td></tr>
+    <tr><td>验证方式</td><td>工作区独立验证程序以手写期望值断言（不引用被测常量、不做自证恒真的结构比对）坐实覆盖行为</td></tr>
+  </tbody>
+</table>
+
+<div class="flow">
+  <strong>缺陷链路还原：</strong>
+  解析失败 → 预设 <code>code=-1</code> + 错误文案 → <code>buildImportResult</code> 无条件写入 <code>code=200</code> 并改写 <code>msg</code> → 前端收到 200 → 走成功分支 → 用户看到「导入完成：成功 0 条，失败 0 条」。
+</div>
+
+<h2>二、去重治理（导入响应单一出口）</h2>
+<p class="lead">跨文件重复扫描由 12 组收敛至 11 组，本轮消除的是「导入响应拼装」这一组；同时把两套并行的响应构建实现合并为一个泛型方法。</p>
+
+<table>
+  <thead><tr><th>治理项</th><th>前</th><th>后</th></tr></thead>
+  <tbody>
+    <tr><td><code>ExcelUtils.buildImportResult</code></td><td>两份重载（字符串错误项 / 结构化错误项），泛型擦除后签名冲突</td><td>合并为<strong>单个泛型方法 <code>&lt;E&gt;</code></strong>，字段顺序 <code>success → fail → errors</code> 逐字不变</td></tr>
+    <tr><td><code>ProviderController</code></td><td>手搓 <code>{row,msg}</code> × 2、手搓 <code>{success,fail,errors}</code></td><td>统一 <code>ExcelUtils.errorEntry</code> / <code>ExcelUtils.buildImportResult</code></td></tr>
+    <tr><td><code>GoodsImportSupport</code></td><td>手搓 <code>{success,fail,errors}</code></td><td>统一 <code>ExcelUtils.buildImportResult</code></td></tr>
+    <tr><td><code>OutboundController</code></td><td>5 处手工拼装响应</td><td>统一 <code>ImportParseTemplate.buildImportResult</code>（与入库端同一出口）</td></tr>
+  </tbody>
+</table>
+
+<h2>三、防回归门禁与拦截实验</h2>
+<p class="lead">缺陷修复必须有门禁守护，否则会被再次引入。新增 <code>ImportResponseV1876Test</code>（9 条），期望值全部为手写字面量。</p>
+
+<div class="split">
+  <div class="card">
+    <h3>门禁覆盖的四个面</h3>
+    <ul>
+      <li><strong>缺陷回归</strong>：错误路径必须返回 <code>code=-1</code>，且 <code>msg</code> 不得含「导入完成」</li>
+      <li><strong>反向断言</strong>：<code>data</code> 字段顺序固定为 <code>success → fail → errors → purged → months</code></li>
+      <li><strong>静态门禁</strong>：禁 <code>put("code")</code> 自建错误码反模式、禁手搓响应结构</li>
+      <li><strong>唯一实现</strong>：<code>buildImportResult</code> 实现数必须恰为 1</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3>拦截实验（证明非恒真）</h3>
+    <ul>
+      <li>临时注入修复前逻辑（还原为 <code>result.put("code", …)</code> + <code>buildImportResult</code>）</li>
+      <li><strong>4 条断言立即失败</strong>，含 <code>expected: &lt;-1&gt; but was: &lt;200&gt;</code> 直接坐实缺陷</li>
+      <li>还原源码后执行 <code>mvn clean</code>（避免增量编译假绿）</li>
+      <li>再跑全量用例恢复全绿</li>
+    </ul>
+  </div>
+</div>
+
+<h2>四、验证矩阵</h2>
+<p class="lead">以下全部为实测结果；账本与 RBAC 数据取自现场库直查，不依赖接口返回码。</p>
+
+<table>
+  <thead><tr><th>验证项</th><th>基线</th><th>本版</th><th>结论</th></tr></thead>
+  <tbody>
+    <tr><td>后端全量用例</td><td>865</td><td><strong>874 / 874</strong>（新增 9）</td><td class="ok">通过，0 失败 0 错误</td></tr>
+    <tr><td>前端类型检查</td><td>零错</td><td><code>vue-tsc -b</code> 零错</td><td class="ok">通过</td></tr>
+    <tr><td>前端单元测试</td><td>19 / 19</td><td>19 / 19</td><td class="ok">通过</td></tr>
+    <tr><td>账本恒等式 Σgoods = Σstock</td><td>35422.3250</td><td>35422.3250</td><td class="ok">与基线完全一致</td></tr>
+    <tr><td>逐商品差异</td><td>0</td><td>0</td><td class="ok">通过</td></tr>
+    <tr><td>逐仓位差异</td><td>0</td><td>0</td><td class="ok">通过</td></tr>
+    <tr><td>事件数（入库 3890 + 出库 2893）</td><td>6783</td><td>6783</td><td class="ok">通过</td></tr>
+    <tr><td>RBAC 启动自检漏配</td><td>0</td><td>0（受保护 164 / 公开放行 5）</td><td class="ok">通过</td></tr>
+    <tr><td>启动期 ERROR</td><td>0</td><td>0</td><td class="ok">通过</td></tr>
+    <tr><td>QA 探针 / 部门余额残留</td><td>0</td><td>0（库存全部集中于 999999，共 2913 行）</td><td class="ok">通过</td></tr>
+    <tr><td>未登录访问受保护端点</td><td>401 + code=-1</td><td>401 + <code>{"code":-1,"msg":"未登录，请先登录"}</code></td><td class="ok">通过</td></tr>
+    <tr><td>账本写路径影响</td><td>—</td><td>本轮 diff 中零 <code>adjustStock</code> / <code>bus_stock</code> / <code>bus_goods</code> 写入</td><td class="ok">零账本影响</td></tr>
+  </tbody>
+</table>
+
+<h2>五、发布过程特殊事件：现场数据库 InnoDB 恢复故障与处置</h2>
+<p class="lead">本次发布前删除测试库时，发现现场 MariaDB 无法正常启动。按红线「先归档后清理、先取证再处置」，完整记录如下，便于后续复盘。</p>
+
+<div class="note">
+  <strong>事件：</strong>现场库 <code>D:\Dwarehouse</code> 的 InnoDB 崩溃恢复失败 —— 重做日志（redo）中残留对演示库 <code>warehouse_demo</code> 的表空间引用，而该库的数据目录已不在磁盘上，导致每次启动都在 <code>bus_category.ibd</code> 处中止（OS error 3 / 203）。
+</div>
+
+<table>
+  <thead><tr><th>阶段</th><th>动作</th><th>结果</th></tr></thead>
+  <tbody>
+    <tr><td>取证</td><td>读取启动日志与 InnoDB 数据目录，确认生产库 <code>warehouse</code>（34 表 / 47 MB）文件完好，故障仅限演示库表空间</td><td>生产数据未受损</td></tr>
+    <tr><td>保命备份</td><td>打包整个 <code>data</code> 目录 + 单独备份 redo 文件</td><td><code>data_dir_emergency_20261210_140702.tar.gz</code>（23 MB / 494 条目）、<code>ib_logfile0.bak_20261210_1413</code>（96 MB）</td></tr>
+    <tr><td>读取权威水位</td><td>以 <code>--innodb-force-recovery=6</code> 启动，确认生产库<strong>完整可读</strong>（Σgoods = Σstock = 35422.3250，34 表）</td><td>证明数据完整，可安全推进</td></tr>
+    <tr><td>独立重建校验</td><td>用 <code>mariadbd --bootstrap</code> 初始化全新数据目录，导入生产库导出文件，逐表比对 <code>CHECKSUM TABLE</code> + 行数</td><td><strong>34 / 34 表完全一致</strong>；但 <code>AUTO_INCREMENT</code> 水位丢失（dump 未携带）</td></tr>
+    <tr><td>恢复原库水位</td><td>移走与 redo 冲突的残留表空间文件，使旧库在<strong>正常模式</strong>下成功启动</td><td>取回权威水位：<code>bus_stock_flow = 8900</code>（与红线记载一致）、<code>bus_stock = 13180</code></td></tr>
+    <tr><td>决策</td><td>改用<strong>旧库接管生产</strong>（水位天然正确，无需任何 ALTER）；重建库降级为校验参照</td><td class="ok">零水位漂移</td></tr>
+    <tr><td>清理</td><td>备份后删除已损坏的演示库</td><td><code>warehouse_demo_dump_20261210_1436.sql</code>（128 KB）留存</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <strong>经验沉淀：</strong>① 数据目录与 redo 必须同批备份——本次正是靠 redo 备份让旧库重新以正常模式启动，取回 <code>AUTO_INCREMENT</code> 权威水位；② <code>mysqldump</code> 在 <code>force_recovery</code> 模式下导出会<strong>丢失自增水位</strong>，凭该 dump 重建生产库会破坏流水 ID 水位（红线：<code>bus_stock_flow</code> 须保留 8900）；③ InnoDB 恢复失败时，<code>force_recovery=6</code> 仍可只读导出，是取证的最后手段。
+</div>
+
+<h2>六、交付物与部署信息</h2>
+<p class="lead">本版为存量库停服换 jar，无数据库迁移；回滚锚点为现场旧包备份。</p>
+
+<table>
+  <thead><tr><th>项</th><th>值</th></tr></thead>
+  <tbody>
+    <tr><td>安装包</td><td><code>warehouse-v1.8.76-install.zip</code>　408 条目 / 151.1 MB</td></tr>
+    <tr><td>zip md5</td><td><code>8afb2c1fe150548bc27ba34c49184c2a</code></td></tr>
+    <tr><td>jar md5</td><td><code>531da48bb3534c4f1a4b7bf6cc05b71c</code>（63,845,699 bytes）</td></tr>
+    <tr><td>上一版 jar md5</td><td><code>8a06fb8f715b2a82913ffade0a4411da</code>（= v1.8.75，备份于 <code>backup/warehouse.jar.v1.8.75.bak</code>）</td></tr>
+    <tr><td>现场部署</td><td><code>D:\Dwarehouse\warehouse.jar</code>（已换 v1.8.76），8081 / 8082 监听正常</td></tr>
+    <tr><td>现场进程</td><td>应用 PID <code>20964</code>；MariaDB 监听 3306</td></tr>
+    <tr><td>打包闸门</td><td><code>package_v1876.py</code> 全部通过（含本轮新增源码级 + jar 级防退化闸门）</td></tr>
+    <tr><td>独立二次校验</td><td><code>verify_zip_v1876.py</code> 全部通过（与打包脚本闸门相互独立，避免探针自指）</td></tr>
+    <tr><td>测试库处置</td><td><code>warehouse_test</code> 已按要求删除（删除前已导出备份 <code>warehouse_test_dump_20261210_135200.sql</code>，3.4 MB）；发布验证所需的临时测试库在打包完成后已清除，现场无测试库残留</td></tr>
+  </tbody>
+</table>
+
+<h2>七、变更文件清单</h2>
+<p class="lead">本轮源码改动集中在 4 个文件 + 1 个新增测试；其余为版本与文档同步。</p>
+
+<table>
+  <thead><tr><th>文件</th><th>改动</th></tr></thead>
+  <tbody>
+    <tr><td><code>bus/controller/OutboundController.java</code></td><td>解析失败路径改走 <code>ImportParseTemplate.buildErrorResult</code>；5 处手工拼装收敛到标准出口；删除失效的局部变量</td></tr>
+    <tr><td><code>bus/controller/ProviderController.java</code></td><td>手搓 <code>{row,msg}</code> / <code>{success,fail,errors}</code> → 复用 <code>ExcelUtils</code> 标准出口</td></tr>
+    <tr><td><code>bus/support/GoodsImportSupport.java</code></td><td>手搓 <code>{success,fail,errors}</code> → 复用 <code>ExcelUtils.buildImportResult</code></td></tr>
+    <tr><td><code>sys/common/ExcelUtils.java</code></td><td><code>buildImportResult</code> 合并为单个泛型方法 <code>&lt;E&gt;</code></td></tr>
+    <tr><td><code>bus/support/ImportResponseV1876Test.java</code></td><td><span class="ok">新增</span> 防回归门禁 9 条</td></tr>
+    <tr><td><code>warehouse-back/pom.xml</code></td><td>版本 1.8.75 → 1.8.76（前端版本串由构建期自动读取注入）</td></tr>
+    <tr><td><code>安装说明.md</code></td><td>升版并追加 v1.8.76 变更说明附录</td></tr>
+    <tr><td><code>package_v1876.py</code> / <code>verify_zip_v1876.py</code></td><td><span class="ok">新增</span> 打包与独立校验脚本（含本轮新增闸门）</td></tr>
+  </tbody>
+</table>
+
+<footer>备品备件库存管理系统 v1.8.76 发布报告　|　2026-12-10　|　账本恒等式 Σgoods = Σstock = 35422.3250</footer>
+</div>
+</body>
+</html>

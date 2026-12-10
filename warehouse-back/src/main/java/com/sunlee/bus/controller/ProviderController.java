@@ -213,10 +213,9 @@ public class ProviderController {
             }
             if (err != null) {
                 fail++;
-                Map<String, Object> e = new LinkedHashMap<>();
-                e.put("row", excelRow);
-                e.put("msg", err);
-                errors.add(e);
+                // v1.8.76：改用 ExcelUtils.errorEntry（与商品导入同一入口），
+                // 消除同一 {row,msg} 结构的第二份手搓实现。
+                errors.add(ExcelUtils.errorEntry(excelRow, err));
                 continue;
             }
             Provider p = new Provider();
@@ -242,10 +241,8 @@ public class ProviderController {
         success += outcome.getSuccess();
         for (ImportBatchSupport.RowError rowError : outcome.getErrors()) {
             fail++;
-            Map<String, Object> e = new LinkedHashMap<>();
-            e.put("row", rowError.getRow());
-            e.put("msg", rowError.getMessage());
-            errors.add(e);
+            // v1.8.76：同上，统一走 ExcelUtils.errorEntry。
+            errors.add(ExcelUtils.errorEntry(rowError.getRow(), rowError.getMessage()));
         }
 
         // 操作日志（汇总一条）
@@ -253,12 +250,12 @@ public class ProviderController {
             operationLogService.record("导入", "供应商管理", "Excel 导入供应商，成功 " + success + " 条，失败 " + fail + " 条", operator);
         }
 
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("success", success);
-        data.put("fail", fail);
-        data.put("errors", errors);
+        // v1.8.76：data 的 {success,fail,errors} 结构改由 ExcelUtils.buildImportResult 统一拼装
+        // （与商品导入、出入库导入同一出口），消除第二份逐字相同的手写实现。
+        // data 字段顺序仍为 success → fail → errors，与改造前一致。
+        Map<String, Object> res = ExcelUtils.buildImportResult(new LinkedHashMap<>(), success, fail, errors);
         ResultObj result = new ResultObj(Constast.OK, "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
-        result.setData(data);
+        result.setData(res.get("data"));
         return result;
     }
 

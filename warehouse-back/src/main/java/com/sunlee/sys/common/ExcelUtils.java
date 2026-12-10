@@ -160,9 +160,22 @@ public final class ExcelUtils {
 
     /**
      * 组装 Excel 导入结果（统一结构：{code, msg, data:{success, fail, errors}}）。
-     * 原先 InportController / OutboundController 各持有一份完全相同的私有方法，现合并至此公共入口。
+     *
+     * <p>原先 InportController / OutboundController 各持有一份完全相同的私有方法，现合并至此公共入口。
+     *
+     * <p>v1.8.76：错误项元素类型存在两种形态 —— 出入库导入用纯字符串（前端直接展示文案），
+     * 商品 / 供应商导入用结构化 {@code {row, msg}}（前端按行号 + 原因渲染表格）。
+     * 两者无法共用同一个 {@code List<String>} 签名，故此处用泛型 {@code <E>} 统一，
+     * <b>拼装逻辑与 data 字段顺序（success → fail → errors）完全一致</b>。
+     *
+     * @param result  承载 code/msg/data 的结果容器
+     * @param success 成功条数
+     * @param fail    失败条数
+     * @param errors  错误项列表（元素可为 String 或 Map）
+     * @param <E>     错误项元素类型
+     * @return 同一个 result 实例
      */
-    public static Map<String, Object> buildImportResult(Map<String, Object> result, int success, int fail, List<String> errors) {
+    public static <E> Map<String, Object> buildImportResult(Map<String, Object> result, int success, int fail, List<E> errors) {
         result.put("code", Constast.OK);
         result.put("msg", "导入完成：成功 " + success + " 条，失败 " + fail + " 条");
         Map<String, Object> data = new LinkedHashMap<>();
