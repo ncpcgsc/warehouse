@@ -2,6 +2,7 @@ package com.sunlee.bus.support;
 
 import com.sunlee.sys.config.ExcelDataSchema;
 import com.sunlee.sys.service.MariadbDumpSupport;
+import com.sunlee.sys.service.MysqlDumpRunner;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +36,9 @@ public class ImportSnapshotSupport {
     @Autowired
     private MariadbDumpSupport mariadbDumpSupport;
 
+    @Autowired
+    private MysqlDumpRunner mysqlDumpRunner;
+
     @Value("${spring.datasource.druid.url}")
     private String dbUrl;
 
@@ -59,24 +63,27 @@ public class ImportSnapshotSupport {
             String token = java.util.UUID.randomUUID().toString().substring(0, 8);
             String name = prefix + "_" + stamp + "_" + token + ".sql";
             File dumpLog = new File(backupDir, "excel-import_" + stamp + "_" + token + ".log");
-            ProcessBuilder pb = new ProcessBuilder(
+
+            // v1.8.77：进程编排下沉到 MysqlDumpRunner。主路径用 --result-file
+            // （dump 自己写文件，不依赖父进程继承的 stdout 句柄），失败回退原 stdout 重定向。
+            // 参数与超时上限仍在本格声明（调用方是"要导出什么"的唯一真源）。
+            MysqlDumpRunner.Result result = mysqlDumpRunner.dumpToFile(
                     mariadbDumpSupport.resolveBin("mariadb/bin/mariadb-dump.exe"),
-                    "--defaults-extra-file=" + defaultsFile.getAbsolutePath(),
-                    "--single-transaction", "--routines", "--triggers", "--events",
-                    MariadbDumpSupport.dbNameFromUrl(dbUrl));
-            pb.redirectOutput(new File(backupDir, name));
-            pb.redirectError(dumpLog);
-            Process p = pb.start();
-            if (!p.waitFor(300, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
+                    MariadbDumpSupport.dbNameFromUrl(dbUrl),
+                    new File(backupDir, name), dumpLog, defaultsFile,
+                    300, TimeUnit.SECONDS,
+                    "--single-transaction", "--routines", "--triggers", "--events");
+
+            if (result.timedOut) {
                 log.warn("[Excel导入] 快照超时(>300s)，将中止导入（未修改任何数据）");
                 return null;
             }
-            if (p.exitValue() != 0) {
-                log.warn("[Excel导入] 快照失败 exit={}，将中止导入（未修改任何数据）", p.exitValue());
+            if (!result.ok) {
+                log.warn("[Excel导入] 快照失败（{}），将中止导入（未修改任何数据）", result.reason());
                 return null;
             }
-            log.info("[Excel导入] 导入前快照已生成：{}", name);
+            log.info("[Excel导入] 导入前快照已生成：{}（方式={} 大小={}B）",
+                    name, result.usedBy, result.usedSize());
             if (dumpLog.isFile() && !dumpLog.delete()) {
                 log.debug("[Excel导入] 成功的 dump 日志未能清理: {}", dumpLog.getName());
             }

@@ -31,8 +31,23 @@ set "PATH=%MARIADB_DIR%\bin;%PATH%"
 set "KEEP_DAYS=7"
 
 rem 日期格式 YYYYMMDD
-for /f "tokens=2 delims==" %%a in ('wmic os get localdatetime /value 2^>nul ^| find "="') do set "DT=%%a"
-set "TODAY=%DT:~0,4%%DT:~4,2%%DT:~6,2%"
+rem v1.8.77 修复：原实现用 `wmic os get localdatetime` 取时间。WMIC 已在新版 Windows
+rem   移除（Windows 11 24H2 起不再随系统提供），命令静默失败 -> DT 为空 ->
+rem   `%DT:~0,4%` 子串展开失效 -> 文件名被转义成字面量
+rem   `warehouse_~0,4%DT:~4,2%DT:~6,2%.sql`，备份文件实际从未正常落盘。
+rem 现改为：优先用 PowerShell 取格式化日期；PowerShell 不可用时回退 wmic；
+rem   两者都拿不到就直接失败退出（fail-closed），绝不生成畸形文件名。
+set "TODAY="
+for /f "delims=" %%a in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd" 2^>nul') do set "TODAY=%%a"
+if not defined TODAY (
+    set "DT="
+    for /f "tokens=2 delims==" %%a in ('wmic os get localdatetime /value 2^>nul ^| find "="') do set "DT=%%a"
+    if defined DT set "TODAY=!DT:~0,4!!DT:~4,2!!DT:~6,2!"
+)
+if not defined TODAY (
+    echo [%date% %time%] [ERROR] 无法获取当前日期（工具均不可用），备份中止 >> "%BACKUP_DIR%\backup.log"
+    exit /b 1
+)
 set "BACKUP_FILE=%BACKUP_DIR%\warehouse_%TODAY%.sql"
 
 rem 确保备份目录存在
@@ -57,15 +72,23 @@ if !ERRORLEVEL! neq 0 (
 )
 
 rem 执行备份
+rem v1.8.77：改用 --result-file 让 mariadb-dump 自己写文件，不再用 stdout 重定向。
+rem   理由与 jar 侧一致：stdout 重定向依赖父进程继承的输出句柄，在部分启动链下
+rem   子进程首次 write 即失败（errno 22 / exit=5），且错误信息本身也写不进 stderr，
+rem   表现为「静默失败、产物 0 字节」。--result-file 由 dump 自行 fopen 目标文件，
+rem   完全不经过继承句柄。
 echo [%date% %time%] 开始备份 %DB_NAME% 数据库... >> "%BACKUP_DIR%\backup.log"
-"%DUMP_EXE%" -u %DB_USER% -p%DB_PASS% --single-transaction --routines --triggers --events %DB_NAME% > "%BACKUP_FILE%" 2>> "%BACKUP_DIR%\backup.log"
+"%DUMP_EXE%" -u %DB_USER% -p%DB_PASS% --single-transaction --routines --triggers --events --result-file="%BACKUP_FILE%" %DB_NAME% >> "%BACKUP_DIR%\backup.log" 2>&1
 
-if !ERRORLEVEL! equ 0 (
-    for %%F in ("%BACKUP_FILE%") do set "FILESIZE=%%~zF"
+rem v1.8.77：成功判定加严 —— 退出码为 0 且产物非空才算成功。
+rem   0 字节的「备份」等于没有备份，原实现只看 ERRORLEVEL 会把空文件当成功。
+set "DUMP_EXIT=!ERRORLEVEL!"
+for %%F in ("%BACKUP_FILE%") do set "FILESIZE=%%~zF"
+if !DUMP_EXIT! equ 0 if not "!FILESIZE!"=="0" (
     set /a "FILESIZE_MB=!FILESIZE! / 1048576"
     echo [%date% %time%] 备份成功: warehouse_%TODAY%.sql ^(!FILESIZE_MB! MB^) >> "%BACKUP_DIR%\backup.log"
 ) else (
-    echo [%date% %time%] [ERROR] 备份失败！请检查 MariaDB 是否正常运行 >> "%BACKUP_DIR%\backup.log"
+    echo [%date% %time%] [ERROR] 备份失败！退出码=!DUMP_EXIT! 产物大小=!FILESIZE!B，请检查数据库是否正常运行 >> "%BACKUP_DIR%\backup.log"
     if exist "%BACKUP_FILE%" del "%BACKUP_FILE%"
     exit /b 1
 )

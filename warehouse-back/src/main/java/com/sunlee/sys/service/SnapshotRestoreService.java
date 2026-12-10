@@ -50,6 +50,10 @@ public class SnapshotRestoreService {
     @Autowired
     private com.sunlee.sys.service.MariadbDumpSupport mariadbDumpSupport;
 
+    /** v1.8.77：dump 进程编排统一收敛到 MysqlDumpRunner（--result-file 主路径 + stdout 兜底） */
+    @Autowired
+    private MysqlDumpRunner mysqlDumpRunner;
+
     /**
      * v1.8.52 / T-02：统一时间源。
      *
@@ -220,40 +224,31 @@ public class SnapshotRestoreService {
      * {@link BusinessException} 文案全部保留。主方法在 try 内调用，finally 仍负责清理
      * defaultsFile；dumpLog 的成功路径清理仍在主方法。
      *
+     * <p>v1.8.77：进程编排下沉到 {@link MysqlDumpRunner}（主路径 {@code --result-file}，
+     * 兜底 stdout 重定向）。语义不变——仍属「硬闸门」：dump 未产出非空文件即抛
+     * {@link BusinessException} 并中止恢复，数据库不被改动。
+     *
      * @throws BusinessException dump 超时/失败（数据库未被改动）
      */
     private void createPreRestoreSnapshot(File defaultsFile, File preSnap, File dumpLog, String logName)
             throws IOException, InterruptedException {
-        ProcessBuilder dump = new ProcessBuilder(
+        MysqlDumpRunner.Result dump = mysqlDumpRunner.dumpToFile(
                 mariadbDumpSupport.resolveBin("mariadb/bin/mariadb-dump.exe"),
-                "--defaults-extra-file=" + defaultsFile.getAbsolutePath(),
-                "--single-transaction", "--routines", "--triggers", "--events",
-                dbName());
-        dump.redirectOutput(preSnap);
-        dump.redirectError(dumpLog);
-        Process dp = dump.start();
-        BoundedByteArrayOutputStream dumpBuf = new BoundedByteArrayOutputStream(MAX_PROCESS_OUTPUT_BYTES);
-        Future<?> dumpReader = streamReaders.submit(() -> {
-            try (InputStream is = dp.getInputStream()) {
-                is.transferTo(dumpBuf);
-            } catch (IOException e) {
-                log.debug("读取备份进程输出流中断（进程结束时属正常现象）", e);
-            }
-        });
-        if (!dp.waitFor(300, TimeUnit.SECONDS)) {
-            dp.destroyForcibly();
-            awaitReader(dumpReader);
+                dbName(), preSnap, dumpLog, defaultsFile,
+                300, TimeUnit.SECONDS,
+                "--single-transaction", "--routines", "--triggers", "--events");
+        if (dump.timedOut) {
             throw new BusinessException("恢复前快照超时（>300s），进程已强制终止，数据库未被改动");
         }
-        awaitReader(dumpReader);
-        int dc = dp.exitValue();
-        if (dc != 0) {
-            String reason = dumpFailureReason(dumpLog);
+        if (!dump.ok) {
+            int dc = dump.primaryExit;
+            String reason = dump.reason();
             log.error("恢复前快照失败 dump={} reason={}，已中止恢复", dc, reason);
             throw new BusinessException("恢复前快照生成失败（dump退出=" + dc + "）"
                     + (reason.isEmpty() ? "" : "：" + reason)
                     + "。已中止恢复，数据库未被改动；请确认数据库已启动后重试（详见 backup/" + logName + "）");
         }
+        log.info("恢复前快照已生成：{}（方式={} 大小={}B）", preSnap.getName(), dump.usedBy, dump.usedSize());
     }
 
     /**

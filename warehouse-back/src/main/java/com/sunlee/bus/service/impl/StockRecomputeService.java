@@ -101,6 +101,24 @@ public class StockRecomputeService {
                     + " ≠ Σbus_goods=" + goodsSum + "，本次导入已回滚");
         }
         log.info("[Excel导入] 恒等式校验通过 Σstock=Σgoods={}", stockSum);
+
+        // v1.8.77：期初单据双字段同源校验（fail-closed）。
+        // month 管「按月份清空」白名单，paytype 管报表期初行归集；两者必须同时为「期初」或同时不是。
+        // 历史 bug：Excel 覆盖导入只落了 month='期初' 而漏落 paytype → 报表期初行显示 0、
+        // 期初金额被并入首个自然月。写入侧已修复，这里再加一道事务内闸门：
+        // 未来任何新写入路径若再次破坏同源性，导入直接回滚，不再静默产出错误报表。
+        Object badRaw = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM bus_inport WHERE isdelete=0 AND "
+                + "((month='期初' AND IFNULL(paytype,'')<>'期初') "
+                + " OR (month<>'期初' AND paytype='期初'))", Object.class);
+        long mismatched = badRaw == null ? 0 : Long.parseLong(badRaw.toString());
+        if (mismatched > 0) {
+            log.error("[账本校验] 期初字段同源校验失败，不一致行数={}（month 与 paytype 必须同为期初或同时非期初）",
+                    mismatched);
+            throw new BusinessException("期初单据字段校验失败：发现 " + mismatched
+                    + " 行 month 与 paytype 不一致（期初行必须同时落月='期初'及付款方式='期初'），本次导入已回滚");
+        }
+        log.debug("[账本校验] 期初字段同源校验通过（不一致 0 行）");
     }
 
     private BigDecimal querySum(String sql) {

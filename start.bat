@@ -81,7 +81,14 @@ rem   此处命令行再显式关闭一次，防止「用旧 jar + 新 start.bat」或「外部 yml 被误
 rem   （Druid StatViewServlet 是 Servlet 注册，不走 Sa-Token 的 MVC 拦截器，
 rem     ADMIN_ONLY_PREFIXES 里的 /druid 对它无效，只能靠 enabled=false 关闭。）
 if not exist "logs" mkdir "logs"
-start "备品备件库存管理系统" /MIN %COMSPEC% /c "jre\bin\javaw.exe -Xms128m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -jar warehouse.jar --server.port=%APP_PORT% --spring.devtools.restart.enabled=false --spring.datasource.druid.stat-view-servlet.enabled=false > logs\console.log 2>&1"
+rem v1.8.77：显式固定 java.io.tmpdir 到安装目录下的 tmp\。
+rem   原先 JVM 沿用宿主环境的 TEMP/TMP 指向的临时目录（现场曾指向
+rem   %APPDATA%\WorkBuddy\client-tmp\workbuddy-cn\，该目录会被宿主应用清理）。
+rem   临时目录一旦消失，File.createTempFile 直接抛 IOException，导入前快照会以
+rem   「快照异常」整体中止 —— 一个外部目录成了单点故障。
+rem   固定到安装目录后，临时认证文件（mariadb-*.cnf）始终落在本机可控位置。
+if not exist "tmp" mkdir "tmp"
+start "备品备件库存管理系统" /MIN %COMSPEC% /c "jre\bin\javaw.exe -Xms128m -Xmx1g -XX:+UseG1GC -XX:MaxGCPauseMillis=200 -Djava.io.tmpdir=tmp -jar warehouse.jar --server.port=%APP_PORT% --spring.devtools.restart.enabled=false --spring.datasource.druid.stat-view-servlet.enabled=false > logs\console.log 2>&1"
 echo       等待服务启动（每 2 秒探测一次，最多 180 秒）...
 set "OK=0"
 for /L %%i in (1,1,90) do (

@@ -183,6 +183,47 @@ class ImportWriteSupportBehaviorV1874Test {
     }
 
     @Test
+    @DisplayName("T-06 v1.8.77 期初供应商行落 paytype='期初'，与 month 同源（覆盖导入唯一漏网路径）")
+    void openingInportRowSetsPaytype() {
+        when(parseSupport.bizNo(anyMap(), anyString(), anyString())).thenReturn("RK-OPEN-001");
+        List<Map<String, Object>> rows = List.of(row(
+                "入库单号", "RK-OPEN-001", "入库日期", "2026-01-01", "供应商", "期初",
+                // 显式给一个自然月，验证 isOpeningProvider 优先：month/paytype 都必须落「期初」
+                "月份", "202601", "仓管", "王五", "数量", "2", "单价", "10",
+                "产品编码", "P001"));
+
+        assertEquals(1, support.writeInports(rows, Map.of("期初", 11), Map.of("P001", 21)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Inport>> cap = ArgumentCaptor.forClass(List.class);
+        verify(inportService).saveBatch(cap.capture(), anyInt());
+        Inport in = cap.getValue().get(0);
+        // 口径必须与 InportServiceImpl.saveInternal 一致：month 与 paytype 同时落「期初」，
+        // 否则报表期初行归零、期初金额被并入首个自然月（v1.8.56/v1.8.77 两次修复的核心）。
+        assertEquals("期初", in.getMonth());
+        assertEquals(com.sunlee.sys.common.PayTypeConst.OPENING, in.getPaytype());
+    }
+
+    @Test
+    @DisplayName("T-07 v1.8.77 普通供应商行 paytype 不被误标期初（防止过度修复）")
+    void normalInportRowDoesNotSetPaytype() {
+        when(parseSupport.bizNo(anyMap(), anyString(), anyString())).thenReturn("RK-NORMAL-001");
+        List<Map<String, Object>> rows = List.of(row(
+                "入库单号", "RK-NORMAL-001", "入库日期", "2026-02-02", "供应商", "甲供应商",
+                "月份", "202602", "仓管", "王五", "数量", "3", "单价", "1.25",
+                "产品编码", "P001"));
+
+        assertEquals(1, support.writeInports(rows, Map.of("甲供应商", 11), Map.of("P001", 21)));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Inport>> cap = ArgumentCaptor.forClass(List.class);
+        verify(inportService).saveBatch(cap.capture(), anyInt());
+        Inport in = cap.getValue().get(0);
+        assertEquals("202602", in.getMonth());
+        assertNull(in.getPaytype(), "普通行不应被误标为期初，否则期初金额虚高、月度汇总被少计");
+    }
+
+    @Test
     @DisplayName("T-05 writeSales 部门写入 customerid、deptid 保持 null（覆盖导入语义）")
     void salesDeptSemantics() {
         when(parseSupport.bizNo(anyMap(), anyString(), anyString())).thenReturn("CK001");

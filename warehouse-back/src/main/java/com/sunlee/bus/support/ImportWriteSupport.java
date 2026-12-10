@@ -121,6 +121,16 @@ public class ImportWriteSupport {
                         + parseSupport.where(rec, "入库明细") + "月份不合法（应为 yyyyMM，如 202604）");
             }
             in.setMonth(month);
+            // v1.8.77：Excel 覆盖导入是唯一绕过 InportServiceImpl.saveInternal 期初守卫的
+            // 写入路径（save/saveMultiGoodsBatch/按月份导入都汇聚到 saveInternal）。
+            // 本路径用 saveBatch 直接落库，若此处不落 paytype，期初单的 paytype 会保持 null：
+            // 报表期初行 queryOpeningAmount 按 paytype='期初' 取数 → 显示 0，
+            // 月度入库汇总按 IFNULL(paytype,'')<>'期初' 排除失败 → 期初金额被误计入首个自然月。
+            // 判定直接复用已解析的 month（resolveInportMonth 内部按供应商名判期初），
+            // 与 saveInternal 的口径同源，且不再重复解析供应商名，杜绝两处判定漂移。
+            if (BizMonthUtils.isOpeningMonth(month)) {
+                in.setPaytype(com.sunlee.sys.common.PayTypeConst.OPENING);
+            }
             in.setOperateperson(parseSupport.str(rec, "仓管", "入库明细"));
             in.setNumber(parseSupport.decimalVal(rec, "数量", "入库明细", true));
             in.setInportprice(parseSupport.decimalVal(rec, "单价", "入库明细", false));

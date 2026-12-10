@@ -48,6 +48,17 @@ public class MariadbDumpSupport {
      * 只需改一处。
      */
     public String resolveBin(String relative) {
+        return resolveBinStatic(relative);
+    }
+
+    /**
+     * {@link #resolveBin(String)} 的静态版本。
+     *
+     * <p>v1.8.77：{@link MysqlDumpRunner} 是无状态组件，需要在无 Spring 注入的
+     * 情况下解析二进制路径，故把「绝对路径优先、回落相对路径」这段纯逻辑提为静态。
+     * 实例方法保留原签名并委托至此，避免破坏既有调用点。
+     */
+    public static String resolveBinStatic(String relative) {
         File abs = new File(ExcelDataSchema.BACKUP_DIR, relative);
         return abs.isFile() ? abs.getAbsolutePath() : relative;
     }
@@ -59,11 +70,28 @@ public class MariadbDumpSupport {
      * 内容固定为 {@code [client]\nuser=…\npassword=…\n}，与两处旧实现逐字一致；
      * 仅文件所有者可读写，写入后立即收紧权限。
      *
+     * <p>v1.8.77：{@code File.createTempFile} 依赖 {@code java.io.tmpdir}，而该目录
+     * 可能被系统或宿主应用清理（现场即出现过临时目录消失）。一旦不可用，
+     * {@code createTempFile} 抛 {@code IOException}，快照会直接以「快照异常」中止。
+     * 现回退到安装目录 {@code backup/}（该目录由系统自身创建，必然可用），
+     * 避免临时目录这一外部依赖成为单点故障。
+     *
      * @param tempPrefix {@link File#createTempFile(String, String)} 的前缀（两处旧实现
      *                   分别用 {@code mariadb-xls-} 与 {@code mariadb-res-} 区分来源）
      */
     public File writeDefaultsFile(String tempPrefix) throws IOException {
-        File f = File.createTempFile(tempPrefix, ".cnf");
+        File f;
+        try {
+            f = File.createTempFile(tempPrefix, ".cnf");
+        } catch (IOException e) {
+            File fallbackDir = new File(ExcelDataSchema.BACKUP_DIR, "backup");
+            if (!fallbackDir.isDirectory() && !fallbackDir.mkdirs() && !fallbackDir.isDirectory()) {
+                throw new IOException("临时认证文件创建失败：java.io.tmpdir 不可用（"
+                        + System.getProperty("java.io.tmpdir") + "）且回退目录不可创建："
+                        + fallbackDir.getAbsolutePath(), e);
+            }
+            f = File.createTempFile(tempPrefix, ".cnf", fallbackDir);
+        }
         try (OutputStreamWriter w = new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8)) {
             w.write("[client]\n");
             w.write("user=" + dbUser + "\n");
