@@ -28,25 +28,31 @@ export function deleteSnapshots(files: string[]) {
 /**
  * v1.8.26：生成恢复计划（第 1 道闸门）。
  * 校验登录密码成功后才返回一次性确认码 confirmCode。
+ *
+ * v1.8.79 / P0：password 改走 POST 表单体，不再出现在 URL query。
+ * 原因：异常日志会原文记录 query string，密码一旦放 query 就会落盘；
+ * 后端 @PostMapping 的同名 String 形参可直接绑定 form-urlencoded 请求体，签名不变。
  */
 export function createRestorePlan(password: string, file: string) {
-  return request.post('/sys/backup/restore-plan', null, { params: { password, file } })
+  return request.post('/sys/backup/restore-plan', { password, file })
 }
 
 /**
  * v1.8.26：执行恢复（第 2、3 道闸门）。
  * @param ackRisk 目标快照被判定「数据大幅缩水」时必须显式传 true，否则后端直接拦截
+ *
+ * v1.8.79 / P0：code 是一次性确认码（凭据），同样改走 POST 表单体。
  */
 export function executeRestore(code: string, file: string, ackRisk: boolean) {
-  return request.post('/sys/backup/restore-execute', null, {
-    params: { code, file, ackRisk }
-  })
+  return request.post('/sys/backup/restore-execute', { code, file, ackRisk })
 }
 
 /**
  * 从指定备份文件恢复数据库（历史接口：无一次性确认码）。
  * 页面自 v1.8.26 起统一走 createRestorePlan + executeRestore，此处仅供兼容保留。
+ *
+ * v1.8.79 / P0：恢复类入口统一走表单体，避免后续有人在此处误传凭据到 query。
  */
 export function restoreBackup(file: string, ackRisk = false) {
-  return request.post('/sys/backup/restore', null, { params: { file, ackRisk } })
+  return request.post('/sys/backup/restore', { file, ackRisk })
 }

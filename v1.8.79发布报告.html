@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>v1.8.79 发布报告</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;max-width:980px;margin:32px auto;color:#222;line-height:1.7}
+h1{border-bottom:3px solid #2c5f9e;padding-bottom:10px} h2{color:#2c5f9e;margin-top:28px}
+table{border-collapse:collapse;width:100%;margin:12px 0} th,td{border:1px solid #ccc;padding:8px 12px;text-align:left}
+th{background:#eef3fa} code{background:#f4f4f4;padding:2px 6px;border-radius:3px}
+.ok{color:#0a7a32;font-weight:bold} .bad{color:#b32020;font-weight:bold}
+</style></head><body>
+<h1>备品备件库存管理系统 v1.8.79 发布报告</h1>
+<p>发布日期：2026-12-11 · 基线 v1.8.78（<code>ec77f12</code>）· P0 凭据泄露 + P1 POI CVE 两项安全修复</p>
+
+<h2>一、修复内容</h2>
+<h3>P0：恢复凭据进入异常日志（已修复）</h3>
+<table><tr><th>项</th><th>修复前</th><th>修复后</th></tr>
+<tr><td>凭据传输</td><td><code>backup.ts</code> 三个恢复入口把 password / code 放 URL <code>params</code></td><td>全部改走 POST 表单体；axios 自动 form-urlencoded，Spring 同名 String 形参直接绑定，<b>后端签名、RBAC、响应结构均不变</b></td></tr>
+<tr><td>日志纵深防御</td><td><code>GlobalExceptionHandler.requestContext()</code> 原文记录 query string</td><td>敏感参数名（password/pwd/code/token/secret/key 等）值替换为 <code>***</code>，普通参数原样保留</td></tr>
+</table>
+<h3>P1：CVE-2025-31672（已修复）</h3>
+<p><code>poi-ooxml 5.2.5 → 5.4.1</code>。官方公告：5.4.0 前解析 OOXML 时，zip 中同名条目可被不同解析器选到不同内容，导致「预检文件」与「实际导入文件」不一致。5.4.0+ 检测到重复条目即抛异常。</p>
+
+<h2>二、判别性验证（均做过拦截实验）</h2>
+<table><tr><th>实验</th><th>回退后的结果</th><th>恢复后的结果</th></tr>
+<tr><td>P0 前端契约</td><td class="bad">注入旧 query 写法 → vitest 4/4 FAIL</td><td class="ok">4/4 PASS</td></tr>
+<tr><td>P0 日志脱敏</td><td class="bad">回退 requestContext → 明文密码断言 FAIL</td><td class="ok">4/4 PASS</td></tr>
+<tr><td>P1 POI 判别</td><td class="bad">POI 5.2.5 → 恶意 xlsx <b>不抛异常</b>（漏洞复现），测试 FAIL</td><td class="ok">5.4.1 → 拒绝并提示 "more than 1 entry"，2/2 PASS</td></tr>
+</table>
+<p>拦截实验后所有文件均按 md5 逐字节校验还原。表单绑定机制另用独立 MockMvc 探针证明（form body → String 形参）。</p>
+
+<h2>三、全量验证矩阵</h2>
+<table><tr><th>验证项</th><th>结果</th></tr>
+<tr><td>后端 <code>mvn -o clean test</code></td><td class="ok">888/888（0 失败 / 0 错误）</td></tr>
+<tr><td>前端 <code>vue-tsc --noEmit</code></td><td class="ok">零错误</td></tr>
+<tr><td>前端 <code>vitest run</code></td><td class="ok">23/23（新增恢复契约 4 条）</td></tr>
+<tr><td>RBAC 启动期自检</td><td class="ok">受保护 164 / 公开 5 / 管理 0 / 豁免 2 / <b>漏配 0</b>（171）</td></tr>
+<tr><td>启动 ERROR / 健康</td><td class="ok">0 / UP</td></tr>
+<tr><td>前端版本串</td><td class="ok">jar 内 1.8.79 命中、1.8.78 残留 0</td></tr>
+<tr><td>包内依赖</td><td class="ok">poi-ooxml-5.4.1.jar 在包，5.2.5 无残留</td></tr>
+<tr><td>安装包独立二次校验</td><td class="ok">全部通过（与打包脚本相互独立）</td></tr>
+</table>
+
+<h2>四、交付物与现场状态</h2>
+<table><tr><th>项</th><th>值</th></tr>
+<tr><td>后端 jar</td><td><code>warehouse-1.8.79.jar</code> · md5 <code>73d4834772fd84127be6f48483bfa0cd</code></td></tr>
+<tr><td>安装包</td><td><code>warehouse-v1.8.79-install.zip</code> · 408 条目 / 151.2 MB · md5 <code>5622c170d86da9e3fc261deb207a1939</code></td></tr>
+<tr><td>现场部署</td><td>javaw PID <b>18828</b> · MariaDB PID <b>7744</b> · 8081 业务 + 8082 Actuator · 健康 <span class="ok">UP</span></td></tr>
+<tr><td>回滚锚点</td><td><code>backup/warehouse.jar.v1.8.78.bak</code>（md5 <code>3f52b02d8d46bb744c85001431014c73</code>）</td></tr>
+<tr><td>账本</td><td>Σbus_goods = Σbus_stock = <b>35488.3250</b> · 期初同源不一致 0 · 事件 3901 + 2911 · 流水水位 <b>8900</b></td></tr>
+</table>
+
+<h2>五、升级说明</h2>
+<p>无 schema 变更、无 SQL 迁移、无 RBAC 权限码变更、无账本写入。<b>前后端须同版发布</b>：旧前端仍会把凭据放 query，与新版安全口径不一致。现场停服 → 备份 jar → 换包 → 启动；回滚只需换回备份 jar，无需回退数据库。</p>
+</body></html>

@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.util.regex.Pattern;
+
 /**
  * 全局异常处理器：把业务异常与系统异常统一翻译为 ResultObj JSON，
  * 避免前端收到 HTML 500 错误页，并保证异常能沿 @Transactional 边界传播以触发回滚。
@@ -29,6 +31,27 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     private static final Log log = LogFactory.getLog(GlobalExceptionHandler.class);
+
+    /**
+     * v1.8.79 / P0：日志请求上下文里的敏感 query 参数脱敏。
+     *
+     * <p>背景：此前恢复类接口把登录密码、一次性确认码放在 URL query 上，而异常日志会原文
+     * 记录 query string，凭据随异常落盘。本版前端已把凭据移到 POST 表单体，本正则作为
+     * 纵深防御：即使将来某个接口误把敏感字段放 query，日志里也只保留参数名、值替换为 ***。
+     *
+     * <p>匹配规则：参数名包含 password/passwd/pwd/code/token/secret/key（忽略大小写）即脱敏，
+     * 采用「宁可多脱敏」策略；普通参数（如 file/ackRisk）保持原样，不影响排障。
+     */
+    private static final Pattern SENSITIVE_QUERY_PARAM =
+            Pattern.compile("(?i)(^|&)([^=&]*(?:password|passwd|pwd|code|token|secret|key)[^=&]*)(=[^&]*)?");
+
+    /** 把敏感 query 参数值替换为 ***；null / 空串原样返回。包内可见以便独立断言。 */
+    static String sanitizeQuery(String query) {
+        if (query == null || query.isEmpty()) {
+            return query;
+        }
+        return SENSITIVE_QUERY_PARAM.matcher(query).replaceAll("$1$2=***");
+    }
 
     /**
      * 业务校验类异常：直接返回可读的业务提示（不记录 ERROR，避免日志噪音）。
@@ -195,7 +218,7 @@ public class GlobalExceptionHandler {
      * 组装异常发生时的请求上下文，用于日志定位。
      *
      * <p>原先兜底日志只有堆栈，没有 URI 与操作人，线上排查只能靠时间猜测是哪个接口。
-     * 这里补充：请求方法、URI、查询串（不含请求体，避免把密码等敏感字段写进日志）、当前登录人。
+     * 这里补充：请求方法、URI、查询串（v1.8.79 起敏感参数值脱敏，不含请求体）、当前登录人。
      *
      * <p>注意：定时任务/异步线程等非 HTTP 上下文 {@code RequestContextHolder} 返回 null，
      * {@code WebUtils.currentUserOrNull()} 也已做非 HTTP 兜底，故整体不会抛异常。
@@ -212,7 +235,7 @@ public class GlobalExceptionHandler {
             }
             jakarta.servlet.http.HttpServletRequest request = attrs.getRequest();
             String uri = request.getRequestURI();
-            String query = request.getQueryString();
+            String query = sanitizeQuery(request.getQueryString());
             String user = "未登录";
             User currentUser = WebUtils.currentUserOrNull();
             if (currentUser != null && currentUser.getLoginname() != null) {
