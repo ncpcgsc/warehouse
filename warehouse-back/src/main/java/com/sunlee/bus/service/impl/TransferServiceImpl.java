@@ -440,34 +440,16 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
      * @return 商品ID → 执行前结存数量；未持有该商品的 ID 不在 map 中（调用方按 0 处理）
      */
     private Map<Integer, BigDecimal> preloadFromBalances(List<TransferItem> items, Integer customerId) {
-        if (items == null || items.isEmpty() || customerId == null) {
-            return java.util.Collections.emptyMap();
-        }
-        Set<Integer> goodsIds = new java.util.HashSet<>();
-        for (TransferItem item : items) {
-            if (item != null && item.getGoodsid() != null) {
-                goodsIds.add(item.getGoodsid());
-            }
-        }
-        if (goodsIds.isEmpty()) {
-            return java.util.Collections.emptyMap();
-        }
-        Map<Integer, BigDecimal> balanceMap = new java.util.HashMap<>(Math.max(16, goodsIds.size() * 2));
-        for (Map<String, Object> row : busStockMapper.listBalances(goodsIds, customerId)) {
-            Object goodsId = SqlRowReader.get(row, "goodsId");
-            Object number = SqlRowReader.get(row, "number");
-            if (!(goodsId instanceof Number)) {
-                continue;
-            }
-            BigDecimal balance = BigDecimal.ZERO;
-            if (number instanceof BigDecimal) {
-                balance = (BigDecimal) number;
-            } else if (number instanceof Number) {
-                balance = BigDecimal.valueOf(((Number) number).doubleValue());
-            }
-            balanceMap.put(((Number) goodsId).intValue(), balance);
-        }
-        return balanceMap;
+        // v1.8.80 / O4：公共骨架收敛到 preloadBalances，保留「无结存行归一为 0」语义。
+        return preloadBalances(items, customerId,
+                number -> {
+                    if (number instanceof BigDecimal) {
+                        return (BigDecimal) number;
+                    }
+                    return number instanceof Number
+                            ? BigDecimal.valueOf(((Number) number).doubleValue())
+                            : BigDecimal.ZERO;
+                });
     }
 
     /**
@@ -483,6 +465,23 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
      * @return 商品ID → 结存余额；未持有该商品的明细不会有对应键（{@code get} 返回 null）
      */
     private Map<Integer, BigDecimal> preloadBalancesNullable(List<TransferItem> items, Integer customerId) {
+        // v1.8.80 / O4：公共骨架收敛到 preloadBalances，保留「number 非 Number 时为 null」语义
+        // （建单快照依赖该 null 区分「从未持有」与「持有 0」，不可归一为 0）。
+        return preloadBalances(items, customerId,
+                number -> number instanceof Number
+                        ? BigDecimal.valueOf(((Number) number).doubleValue())
+                        : null);
+    }
+
+    /**
+     * v1.8.80 / O4：两个 preload 方法的公共骨架——空判断、商品 ID 去重、批量查询、结果装配。
+     *
+     * <p>两者唯一的语义差异（number 缺失时归一为 0，还是保留 null）通过 {@code converter}
+     * 注入，由各自薄委托方法决定。这样消除重复的同时，建单快照的 null 语义与执行期冲销的
+     * 归零语义都不被抹平（见 {@link #preloadBalancesNullable} 的说明）。
+     */
+    private Map<Integer, BigDecimal> preloadBalances(List<TransferItem> items, Integer customerId,
+                                                      java.util.function.Function<Object, BigDecimal> converter) {
         if (items == null || items.isEmpty() || customerId == null) {
             return java.util.Collections.emptyMap();
         }
@@ -501,9 +500,8 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
             if (!(goodsId instanceof Number)) {
                 continue;
             }
-            Object number = SqlRowReader.get(row, "number");
             balanceMap.put(((Number) goodsId).intValue(),
-                    number instanceof Number ? BigDecimal.valueOf(((Number) number).doubleValue()) : null);
+                    converter.apply(SqlRowReader.get(row, "number")));
         }
         return balanceMap;
     }

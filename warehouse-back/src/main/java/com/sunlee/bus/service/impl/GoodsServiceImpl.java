@@ -217,8 +217,8 @@ public class GoodsServiceImpl extends ServiceImpl<GoodsMapper, Goods> implements
      */
     @Override
     public List<Goods> loadAllWarning() {
-        List<Goods> goods = baseMapper.loadAllWarning();
-        return goods;
+        // v1.8.80 / O1：去掉纯透传的中间局部变量，返回值与调用 Mapper 完全一致。
+        return baseMapper.loadAllWarning();
     }
 
     /**

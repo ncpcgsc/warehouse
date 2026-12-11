@@ -109,25 +109,23 @@ public final class ReportBuildSupport {
      */
     public static String validateDateRange(String startDate, String endDate) {
         DateTimeFormatter fmt = DATE_FORMATTER;
-        for (String d : new String[]{startDate, endDate}) {
+        // v1.8.80 / O3：一次循环完成「格式校验 + 结果留存」，区间比较直接复用解析结果，
+        // 不再对同一字符串 parse 第二遍。文案与口径（trim、null/blank 放行、原值回显）逐字不变。
+        String[] inputs = {startDate, endDate};
+        java.time.LocalDate[] parsed = new java.time.LocalDate[2];
+        for (int i = 0; i < inputs.length; i++) {
+            String d = inputs[i];
             if (d == null || d.isBlank()) {
                 continue;
             }
             try {
-                java.time.LocalDate.parse(d.trim(), fmt);
+                parsed[i] = java.time.LocalDate.parse(d.trim(), fmt);
             } catch (Exception e) {
                 return "日期格式不正确：" + d + "（应为 yyyy-MM-dd，如 2026-10-06）";
             }
         }
-        if (startDate != null && endDate != null && !startDate.isBlank() && !endDate.isBlank()) {
-            try {
-                if (java.time.LocalDate.parse(startDate.trim(), fmt)
-                        .isAfter(java.time.LocalDate.parse(endDate.trim(), fmt))) {
-                    return "起始日期不能晚于结束日期：" + startDate + " > " + endDate;
-                }
-            } catch (Exception ignore) {
-                // 格式错误已在上方返回
-            }
+        if (parsed[0] != null && parsed[1] != null && parsed[0].isAfter(parsed[1])) {
+            return "起始日期不能晚于结束日期：" + startDate + " > " + endDate;
         }
         return null;
     }

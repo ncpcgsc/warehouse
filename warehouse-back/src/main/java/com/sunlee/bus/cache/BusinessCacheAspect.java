@@ -47,9 +47,9 @@ import java.util.Map;
 @EnableAspectJAutoProxy
 public class BusinessCacheAspect {
     /**
-     * 日志出处
+     * 日志出处（v1.8.80 / O2：日志句柄不可变且全类共享，改 static final）
      */
-    private Log log = LogFactory.getLog(BusinessCacheAspect.class);
+    private static final Log log = LogFactory.getLog(BusinessCacheAspect.class);
 
     /**
      * 声明一个缓存容器
