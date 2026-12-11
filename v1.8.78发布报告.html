@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>v1.8.78 发布报告</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;max-width:960px;margin:32px auto;color:#222;line-height:1.7}
+h1{border-bottom:3px solid #2c5f9e;padding-bottom:10px}
+h2{color:#2c5f9e;margin-top:28px}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{border:1px solid #ccc;padding:8px 12px;text-align:left}
+th{background:#eef3fa}
+code{background:#f4f4f4;padding:2px 6px;border-radius:3px}
+.ok{color:#0a7a32;font-weight:bold}
+</style></head><body>
+<h1>备品备件库存管理系统 v1.8.78 发布报告</h1>
+<p>发布日期：2026-12-11 · 基线 v1.8.77（<code>3fa1495</code>）· 全面复查后的三项纯内部优化</p>
+
+<h2>一、本轮改动（零接口 / 零 SQL / 零 RBAC / 零账本变更）</h2>
+<table><tr><th>#</th><th>文件</th><th>优化</th><th>原因</th></tr>
+<tr><td>1</td><td><code>WebUtils.java</code></td><td><code>getHttpServletRequest()</code> 委托 <code>getRequest()</code></td><td>两方法实现完全重复，消除漂移；public static 签名不变</td></tr>
+<tr><td>2</td><td><code>CollectUtils.java</code></td><td>容量 <code>size()*2</code> 改 long 计算夹到 <code>Integer.MAX_VALUE-8</code></td><td>超大集合（&gt;2³⁰）int 溢出为负会抛 <code>IllegalArgumentException</code></td></tr>
+<tr><td>3</td><td><code>SnapshotRestoreService.java</code></td><td><code>Files.readAllLines</code> 改 <code>BufferedReader</code> 逐行读、命中即返回</td><td>原实现把整个 dump 失败日志载入内存，实际只需首条匹配行</td></tr>
+</table>
+<p>新增离线行为基线 <code>OptimizeBaselineV1878Test</code>（3 条）：签名一致性 / toNameMap 五类边界 / 私有方法签名。改动前后同一组断言全绿，证明输入输出零变化。</p>
+
+<h2>二、验证矩阵</h2>
+<table><tr><th>验证项</th><th>结果</th></tr>
+<tr><td>改动前行为基线</td><td class="ok">3/3</td></tr>
+<tr><td>改动后定向门禁</td><td class="ok">112/112</td></tr>
+<tr><td>后端 <code>mvn -o clean test</code></td><td class="ok">882/882（0 失败 / 0 错误）</td></tr>
+<tr><td>前端 vue-tsc / vitest</td><td class="ok">零错 / 19/19</td></tr>
+<tr><td>RBAC 启动期自检</td><td class="ok">受保护 164 / 公开 5 / 管理 0 / 豁免 2 / <b>漏配 0</b>（171）</td></tr>
+<tr><td>启动 ERROR</td><td class="ok">0</td></tr>
+<tr><td>前端版本串</td><td class="ok">jar 内 1.8.78 命中、1.8.77 残留 0</td></tr>
+</table>
+
+<h2>三、交付物</h2>
+<table><tr><th>项</th><th>值</th></tr>
+<tr><td>Git HEAD</td><td><code>a98b1ed</code>（代码）· pom 与文档后续同版提交</td></tr>
+<tr><td>后端 jar</td><td><code>warehouse-1.8.78.jar</code> · md5 <code>3f52b02d8d46bb744c85001431014c73</code></td></tr>
+<tr><td>安装包</td><td><code>warehouse-v1.8.78-install.zip</code> · 408 条目 / 151.1 MB · md5 <code>d5e812054be96f5c55ae0df929b290d0</code></td></tr>
+<tr><td>现场部署</td><td>PID <b>5204</b> · 8081 业务 + 8082 Actuator · 健康 <span class="ok">UP</span></td></tr>
+<tr><td>回滚锚点</td><td><code>backup/warehouse.jar.v1.8.77.bak</code>（<code>5ea32baf…</code>）</td></tr>
+</table>
+
+<h2>四、现场账本复核</h2>
+<table><tr><th>项</th><th>值</th></tr>
+<tr><td>Σbus_goods = Σbus_stock</td><td class="ok">35488.3250（平衡）</td></tr>
+<tr><td>期初同源不一致</td><td class="ok">0 行</td></tr>
+<tr><td>事件数</td><td>bus_inport 3901 + bus_sales 2911</td></tr>
+<tr><td>bus_stock_flow 水位</td><td class="ok">AUTO_INCREMENT = 8900（红线保持）</td></tr>
+</table>
+
+<h2>五、遗留（本次未改，需业务决策）</h2>
+<ul>
+<li><b>P0</b>：<code>backup.ts</code> 恢复密码与确认码仍走 URL query，叠加日志记 query string → 敏感信息入日志（12-05 评审 P0-2 遗留）。改 body 会动接口契约，本次约束下不改。</li>
+<li><b>P1</b>：<code>poi-ooxml</code> 仍 5.2.5（CVE-2025-31672）。升级需单独回归。</li>
+</ul>
+</body></html>
