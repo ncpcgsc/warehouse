@@ -38,7 +38,8 @@ public class WebUtils {
      * 得到当前线程的请求对象
      */
     public static HttpServletRequest getHttpServletRequest() {
-        return getServletRequestAttributes().getRequest();
+        // v1.8.78 去重：与 getRequest() 实现完全一致，统一委托避免两处漂移
+        return getRequest();
     }
 
     /**

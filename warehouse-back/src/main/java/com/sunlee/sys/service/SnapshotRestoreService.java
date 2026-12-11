@@ -332,10 +332,16 @@ public class SnapshotRestoreService {
             if (errLog == null || !errLog.isFile()) {
                 return "";
             }
-            for (String line : Files.readAllLines(errLog.toPath(), StandardCharsets.UTF_8)) {
-                String t = line.trim();
-                if (t.contains("Got error") || t.toLowerCase().contains("error")) {
-                    return t.length() > 160 ? t.substring(0, 160) : t;
+            // v1.8.78：逐行读取，命中即返回。原 readAllLines 会把整个 stderr 日志
+            // 一次性载入内存（失败日志可能很大），而这里只需要第一条匹配行。
+            try (java.io.BufferedReader reader = Files.newBufferedReader(
+                    errLog.toPath(), StandardCharsets.UTF_8)) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String t = line.trim();
+                    if (t.contains("Got error") || t.toLowerCase().contains("error")) {
+                        return t.length() > 160 ? t.substring(0, 160) : t;
+                    }
                 }
             }
         } catch (Exception e) {

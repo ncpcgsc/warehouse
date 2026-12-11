@@ -48,7 +48,10 @@ public final class CollectUtils {
         if (list == null || list.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<K, String> map = new HashMap<>(Math.max(16, list.size() * 2));
+        // v1.8.78 边界保护：size()*2 在超大集合（>2^30）会 int 溢出为负，
+        // 导致 HashMap 构造器抛 IllegalArgumentException；用 long 计算后夹到上限。
+        int cap = (int) Math.min(Integer.MAX_VALUE - 8, Math.max(16L, (long) list.size() * 2));
+        Map<K, String> map = new HashMap<>(cap);
         for (T element : list) {
             if (element == null) {
                 continue;
