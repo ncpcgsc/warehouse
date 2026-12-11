@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>v1.8.80 发布报告</title>
+<style>
+body{font-family:"Microsoft YaHei",sans-serif;max-width:980px;margin:32px auto;color:#222;line-height:1.7}
+h1{border-bottom:3px solid #2c5f9e;padding-bottom:10px} h2{color:#2c5f9e;margin-top:28px}
+table{border-collapse:collapse;width:100%;margin:12px 0} th,td{border:1px solid #ccc;padding:8px 12px;text-align:left}
+th{background:#eef3fa} code{background:#f4f4f4;padding:2px 6px;border-radius:3px}
+.ok{color:#0a7a32;font-weight:bold} .bad{color:#b32020;font-weight:bold}
+.warn{color:#a05a00;font-weight:bold}
+</style></head><body>
+<h1>备品备件库存管理系统 v1.8.80 发布报告</h1>
+<p>发布日期：2026-12-11 · 基线 v1.8.79（<code>8f00133</code>）· 全面代码复查后 O1–O4 四项零行为变化内部优化 · 代码评分 <b>8.6/10</b></p>
+
+<h2>一、优化内容（零接口 / 零输入输出 / 零 SQL / 零 RBAC / 零账本变更）</h2>
+<table><tr><th>项</th><th>文件</th><th>修改与原因</th></tr>
+<tr><td>O1</td><td><code>GoodsServiceImpl:219</code></td><td><code>loadAllWarning</code> 去掉纯透传中间变量，直接 return Mapper 结果（去冗余）</td></tr>
+<tr><td>O2</td><td><code>BusinessCacheAspect:52</code></td><td><code>log</code> 字段改 <code>private static final</code>，全类共享一份日志句柄，避免每实例重复查表</td></tr>
+<tr><td>O3</td><td><code>ReportBuildSupport:110</code></td><td><code>validateDateRange</code> 一次循环解析并复用 <code>LocalDate[]</code> 结果，不再对同一字符串 parse 两遍；错误文案逐字不变</td></tr>
+<tr><td>O4</td><td><code>TransferServiceImpl:442</code></td><td>两个 preload 方法抽取公共骨架 <code>preloadBalances(...)</code>，经 <code>Function&lt;Object,BigDecimal&gt;</code> 转换器保留「无结存行归一 0」与「保留 null」的语义差异；原方法名保留为薄委托</td></tr>
+</table>
+<p><b>未动 D1/D2</b>（会改变可观测行为，超出「不改变行为」授权）：<code>UploadImageService</code> 异常捕获类型不匹配、<code>preloadBalancesNullable</code> 的 double 精度中转，留待缺陷修复流程单独授权。</p>
+
+<h2>二、判别性验证（断言先行 + 拦截实验）</h2>
+<table><tr><th>实验</th><th>回退后的结果</th><th>恢复后的结果</th></tr>
+<tr><td>行为基线 O1/O3/O4</td><td>优化前先跑通 3/3（锁定契约）</td><td class="ok">优化后 3/3 仍 PASS</td></tr>
+<tr><td>O2 结构不变量</td><td class="bad">注入旧 <code>private Log log</code> → 断言 FAIL</td><td class="ok">逐字节还原后 PASS</td></tr>
+<tr><td>v1.8.80 打包闸门</td><td class="bad">同上注入 → <code>verify_zip_v1880.py</code> exit=1，报「O2 回退」</td><td class="ok">还原后独立二次校验全部通过</td></tr>
+</table>
+<p>断言自身问题按「先疑断言、再疑产品」处理：O4 首版夹具误判「无返回行」语义导致 FAIL，重读源码确认真实差异在「有行但 number=null」场景后修正夹具；O3 闸门初版因 <code>_gate_src</code> 屏蔽字符串字面量会误报文案变化，改用 <code>_src_raw</code> 判定。</p>
+
+<h2>三、全量验证矩阵</h2>
+<table><tr><th>验证项</th><th>结果</th></tr>
+<tr><td>后端 <code>mvn -o clean package</code>（含全量 test）</td><td class="ok">892/892（0 失败 / 0 错误）</td></tr>
+<tr><td>前端 <code>vue-tsc -b</code> / <code>vite build</code></td><td class="ok">零错误 / 构建成功</td></tr>
+<tr><td>前端 <code>vitest run</code></td><td class="ok">23/23</td></tr>
+<tr><td>RBAC 启动期自检</td><td class="ok">受保护 164 / 公开 5 / 管理 0 / 豁免 2 / <b>漏配 0</b>（171）</td></tr>
+<tr><td>启动 ERROR / 健康</td><td class="ok">0 / <code>{"status":"UP"}</code></td></tr>
+<tr><td>前端版本串</td><td class="ok">jar 内 1.8.80 命中、1.8.79 残留 0；static 清空旧 chunk 后重同步 99 项</td></tr>
+<tr><td>安装包双脚本校验</td><td class="ok">打包闸门 + 独立二次校验全部通过</td></tr>
+<tr><td>生产账本</td><td class="ok">Σgoods = Σstock = <b>35488.3250</b> · 期初同源 0 · 逐商品差异 0 · 逐仓位重复 0 · 事件 3901+2911 · 水位 <b>8900</b> · QA 探针 0</td></tr>
+</table>
+
+<h2>四、交付物与现场状态</h2>
+<table><tr><th>项</th><th>值</th></tr>
+<tr><td>Git</td><td><code>ab01a43</code>（代码 + 打包/校验脚本）、<code>01169d9</code>（安装说明升版）· 工作区干净</td></tr>
+<tr><td>后端 jar</td><td><code>warehouse-1.8.80.jar</code> · md5 <code>743c6f68e379fcb2d03fc66490f2f696</code></td></tr>
+<tr><td>安装包</td><td><code>warehouse-v1.8.80-install.zip</code> · 408 条目 / 151.2 MB · md5 <code>cd6f27c2b4a4d94a0c0de2ac228182c9</code></td></tr>
+<tr><td>现场部署</td><td>javaw PID <b>10700</b> · MariaDB PID <b>19304</b> · 8081 业务（HTTP 200）+ 8082 Actuator（绑 127.0.0.1）· 健康 <span class="ok">UP</span></td></tr>
+<tr><td>回滚锚点</td><td><code>backup/warehouse.jar.v1.8.79.bak</code>（md5 <code>73d4834772fd84127be6f48483bfa0cd</code>）</td></tr>
+</table>
+
+<h2>五、升级说明与现场故障处置沉淀</h2>
+<p>无 schema 变更、无 SQL 迁移、无 RBAC 权限码变更、无账本写入；<b>前后端须同版发布</b>（版本串由构建期读取 pom 注入，pom 升版后必须重建前端并清空同步 static）。现场停服 → 备份 jar → 换包 → 启动；回滚只需换回备份 jar，无需回退数据库。</p>
+<p class="warn">⚠ 启动阶段误判与恢复（环境侧，非本版代码缺陷）：</p>
+<table><tr><th>阶段</th><th>事实</th></tr>
+<tr><td>现象</td><td>首次启动报 <code>Unable to load authentication plugin 'auth_gssapi_client'</code>。根因是<b>启动命令漏传 <code>DB_PASSWORD</code> 环境变量</b>（jar 内 <code>password: ${DB_PASSWORD}</code> 无默认值、fail-closed），空密码握手使 MariaDB 回落到 root 账号 <code>auth_or</code> 中的 gssapi 备选认证，Connector/J 不支持该插件</td></tr>
+<tr><td>误操作</td><td>误判为 DB 账号配置问题，用 <code>JSON_SET(priv,'$.auth_or',JSON_ARRAY())</code> 清空 root 备选认证，导致 root 完全无法登录</td></tr>
+<tr><td>恢复</td><td>按 <code>backup/data_before_auth_repair_1880</code>（285MB，含 redo 同批备份）与 <code>backup/root_auth_before_1880.txt</code> 取证；停库 → <code>--skip-grant-tables</code> 启动 → <code>backup/restore_root_auth_1880.sql</code> 逐条还原 4 个 root 账号 priv → <code>FLUSH PRIVILEGES</code> → 正常模式重启。<b>认证链逐字 diff 一致</b>，账本 Σ / 事件 / 水位全程未变</td></tr>
+<tr><td>正确启动</td><td>补 <code>DB_PASSWORD=123456 DB_USER=root</code> 后启动成功，无 gssapi 错误</td></tr>
+</table>
+<p><b>经验</b>：① 应用启动必须带 <code>DB_PASSWORD</code>（start.bat 从 <code>db.password</code> 读取并注入，手工直跑 javaw 需显式设置）；② MariaDB 12 的 root 账号 <code>auth_or</code> 含 gssapi 备选，<b>严禁清空 auth_or</b>，它会破坏 native 密码登录链；③ 涉及 mysql.global_priv 的变更必须先备份 priv 原文并准备 <code>--skip-grant-tables</code> 恢复路径。</p>
+</body></html>
