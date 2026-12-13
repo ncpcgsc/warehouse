@@ -382,6 +382,8 @@ EXCLUDE_FILE_NAMES = {
     'package_v1883.py', 'verify_zip_v1883.py', '_gen_v1883_scripts.py',
     'v1.8.83发布报告.html', 'warehouse-v1.8.83-install.zip',
     '_fe_build1883.log', '_vitest1883.log', '_build1883.log',
+    # v1.8.83-fix 补丁轮临时日志（版本串修复重建/重打包 + 拦截实验坏样本日志，不进交付包）
+    '_fe_build1883_fix.log', '_build1883_fix.log', '_package1883_fix.log', '_pkg1883_bad.log',
     # v1.8.82 本轮脚本与产物（上一版，留仓库追溯，不进交付包）
     'package_v1882.py', 'verify_zip_v1882.py', '_gen_v1882_scripts.py',
     'v1.8.82发布报告.html', 'warehouse-v1.8.82-install.zip',
