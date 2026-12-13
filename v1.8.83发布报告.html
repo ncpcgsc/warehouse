@@ -46,7 +46,7 @@
   <table>
     <tr><th>验证项</th><th>方法</th><th>结果</th></tr>
     <tr><td>后端全量回归 + 打包</td><td><code>mvn -o clean package</code>（含测试）</td><td class="ok">910 / 910，BUILD SUCCESS</td></tr>
-    <tr><td>前端类型检查 / 单测</td><td><code>vue-tsc</code> / <code>vitest run</code></td><td class="ok">零错 / 55 / 55</td></tr>
+    <tr><td>前端类型检查 / 单测</td><td><code>vue-tsc</code> / <code>vitest run</code></td><td class="ok">零错 / 69 / 69（首发 55 → 补丁新增 14 条版本串断言）</td></tr>
     <tr><td>前端版本串注入</td><td>grep dist + static + jar 内 static</td><td class="ok">1.8.83 唯一命中、1.8.82 零残留</td></tr>
     <tr><td>jar 内依赖版本</td><td>解包 <code>BOOT-INF/lib</code></td><td class="ok">hutool 5.8.42 / druid 1.2.27 / connector 9.5.0 / POI 5.4.1</td></tr>
     <tr><td>安装包独立二次校验</td><td><code>verify_zip_v1883.py</code></td><td class="ok">全部通过（409 项 / 151.8 MB）</td></tr>
@@ -62,8 +62,8 @@
   <h2>三、交付物与校验值</h2>
   <table>
     <tr><th width="220">文件</th><th>校验值</th><th width="150">备注</th></tr>
-    <tr><td><code>warehouse-v1.8.83-install.zip</code></td><td>md5 <code>327613bd35a8c94a234d21e4ed6e2fe8</code> · 409 项 · 151.8 MB</td><td>双脚本校验通过</td></tr>
-    <tr><td><code>warehouse-back/target/warehouse-1.8.83.jar</code></td><td>md5 <code>abbeea20b31d752560ae25f3273c905a</code> · 64,776,909 B</td><td>= 现场 jar</td></tr>
+    <tr><td><code>warehouse-v1.8.83-install.zip</code></td><td>md5 <code>8bd3f66fac6d1ee4226c76361fb36365</code> · 409 项 · 151.8 MB</td><td>双脚本校验通过（含 v1.8.83-fix 重打）</td></tr>
+    <tr><td><code>warehouse-back/target/warehouse-1.8.83.jar</code></td><td>md5 <code>e9a85302c76ce7ddea465a3b5e91537d</code> · 64,777,192 B</td><td>= 现场 jar（v1.8.83-fix）</td></tr>
     <tr><td><code>package_v1883.py</code> / <code>verify_zip_v1883.py</code></td><td>相互独立闸门，语法检查 PASS</td><td>历史闸门注释原样保留</td></tr>
     <tr><td><code>安装说明.md</code></td><td>头部升至 v1.8.83，历史版本段全保留</td><td>1985 行</td></tr>
   </table>
@@ -81,7 +81,39 @@
   <table>
     <tr><th width="160">场景</th><th>操作</th></tr>
     <tr><td>回退到 v1.8.82</td><td>停服 → 用 <code>backup/warehouse.jar.v1.8.82.bak</code> 覆盖 <code>warehouse.jar</code> → 启动。<b>无需回退数据库</b>（本轮零 schema/SQL 变更）</td></tr>
+    <tr><td>回退 v1.8.83-fix（同日补丁）</td><td>停服 → 用 <code>backup/warehouse.jar.v1.8.83-prefix.bak</code>（md5 <code>abbeea20b31d752560ae25f3273c905a</code>，即补丁前 v1.8.83 首发 jar）覆盖 → 启动。差异仅在前端入口页 meta 与两个打包脚本闸门，无数据库影响</td></tr>
     <tr><td>升级必读</td><td>手工直跑 javaw 必须显式设置 <code>DB_PASSWORD</code>（jar 内 fail-closed 无默认值）；<code>start.bat</code> 会自动读取 <code>db.password</code> 注入。前后端须同版（版本串 1.8.83）</td></tr>
+  </table>
+
+  <h2>六、v1.8.83-fix：版本串可核验性修复（同日补丁，不升版号）</h2>
+  <table>
+    <tr><th width="150">项</th><th>说明</th></tr>
+    <tr><td>问题（实测）</td><td>版本串只被侧栏（布局组件）引用 → 被 Vite 拆成懒加载 chunk。实测 <code>dist/index.html</code> 只有注释里的 <code>v1.8.19/v1.8.61</code>；<code>dist/assets</code> 中唯一含 <code>1.8.83</code> 的文件是 <code>index-YP_QYd6F.js</code>。现场确认部署版本必须先知道带 hash 的 chunk 文件名，或 grep 整个 <code>assets/</code> 目录（本轮首发验收即因此绕道取证）</td></tr>
+    <tr><td>问题（隐患）</td><td><code>readBackendVersion()</code> 读 pom 失败时静默回落 <code>'0.0.0'</code> 且不阻断构建 —— 与 v1.8.61 要修的"硬编码 v1.0.0 漂移"同类，只是方向相反（fail-open）</td></tr>
+    <tr><td>修复①</td><td><code>index.html</code> 增 <code>&lt;meta name="app-version" content="%APP_VERSION%"&gt;</code>；<code>vite.config.ts</code> 以 <code>transformIndexHtml</code> 在构建期替换为 pom 版本。现场一条 <code>curl http://127.0.0.1:8081/ | grep app-version</code> 即得版本</td></tr>
+    <tr><td>修复②</td><td>解析/注入逻辑抽为纯函数 <code>src/utils/appVersion.ts</code>（无 node 依赖，可单测）；读 pom 失败、解析不到、版本为哨兵 <code>0.0.0</code> 一律<b>构建失败</b>（fail-closed）</td></tr>
+    <tr><td>修复③</td><td><code>closeBundle</code> 回读 <code>dist/index.html</code> 自校验（写进去 + 读回来双向确认）；打包与独立校验脚本各加入口页版本串断言（互相独立，避免探针自指）</td></tr>
+    <tr><td>前端断言</td><td>新增 <code>src/utils/__tests__/appVersion.spec.ts</code> 14 条；vitest 由 55 → <b>69/69</b> 全通过</td></tr>
+    <tr><td>拦截实验</td><td>共 4 项，全部先 FAIL 后逐字节还原：① 去掉哨兵 fail-closed → 对应的 1 条断言 FAIL；② 删入口页 meta → 构建 FAIL（<code>[app-version] index.html 缺少 &lt;meta...&gt;</code>）；③ pom 指向不存在文件 → 构建 FAIL（<code>读取后端 pom 失败</code>）；④ 打包闸门期望版本改 1.8.84 → <code>[ABORT] 包内 jar 的入口页版本串不是 1.8.83</code> 且残包自动删除</td></tr>
+    <tr><td>拦截实验带出的真问题</td><td>首次删 meta 时构建没在第一层失败（注释里也写了字面 <code>%APP_VERSION%</code>，只判"有无占位符"被蒙混），靠 <code>closeBundle</code> 回读才拦下。已把判定收紧为整条 meta 正则匹配，并补 1 条负向断言（只有注释命中时仍须抛错）</td></tr>
+    <tr><td>部署</td><td>补丁前现场服务与数据库均未运行 → 先拉起 MariaDB（PID 3468，3306 LISTENING），再换 jar 启动应用 <b>PID 17804</b>，<code>Started WarehouseApplication v1.8.83 in 19.746 seconds</code>，8081/8082 正常</td></tr>
+  </table>
+
+  <h2>七、v1.8.83-fix 验证矩阵（复测实录）</h2>
+  <table>
+    <tr><th width="210">验证项</th><th>方法</th><th>结果</th></tr>
+    <tr><td>后端全量回归</td><td><code>mvn -o clean package</code></td><td><b>910 / 910</b>，BUILD SUCCESS（零 Java 变更，与首发同值）</td></tr>
+    <tr><td>前端类型检查</td><td><code>vue-tsc -b</code></td><td>零错（fail-closed 版 vite.config 通过 node 工程类型检查）</td></tr>
+    <tr><td>前端单测</td><td><code>vitest run</code></td><td><b>69 / 69</b>（新增 14 条版本串断言）</td></tr>
+    <tr><td>构建期自校验</td><td><code>npm run build</code> 尾行</td><td><code>[app-version] dist/index.html 自校验通过，版本串 = 1.8.83</code></td></tr>
+    <tr><td>产物/静态/入口</td><td>grep dist、static、HTTP 拉首页</td><td>三处均含 <code>name="app-version" content="1.8.83"</code>，<code>%APP_VERSION%</code> 残留 0</td></tr>
+    <tr><td>一条命令取证</td><td><code>curl / | grep app-version</code></td><td><code>&lt;meta name="app-version" content="1.8.83" /&gt;</code>（修复目标达成）</td></tr>
+    <tr><td>安装包双校验</td><td><code>package_v1883.py</code> + <code>verify_zip_v1883.py</code></td><td>均通过，含新增入口页断言</td></tr>
+    <tr><td>闸门判别力（真坏样本）</td><td>同一断言跑 v1.8.82 / v1.8.81 备份 jar</td><td>两者均 FLAG「入口页未带 app-version=1.8.83」，新 jar PASS</td></tr>
+    <tr><td>启动异常面 / RBAC</td><td>日志 PID 17804</td><td>ERROR 0；受保护 164 / 公开放行 5 / 管理限定 0 / 登录豁免 2 / <b>漏配 0</b>（171）</td></tr>
+    <tr><td>鉴权门</td><td>未认证 GET <code>/goods/loadAllGoods</code></td><td>HTTP <b>401</b>（拦截正常）。<b>说明</b>：QA 账号口令未知且按红线不重置，故本轮未重跑登录业务链路；本轮零后端代码变更，业务链路沿用首发结论</td></tr>
+    <tr><td>账本零扰动</td><td>部署后 SQL 直验</td><td>Σgoods = Σstock = <b>35488.3250</b>；逐商品差异 <b>0</b>；逐仓位重复 <b>0</b>；inport <b>3901</b> / sales <b>2911</b>；水位 <b>8900</b> —— 与首发基线逐项相同</td></tr>
+    <tr><td>静态资源</td><td>HTTP 拉入口与侧栏 chunk</td><td>入口 <code>index-DNpT7KsB.js</code> 200 / 67,177 B；侧栏 chunk 200</td></tr>
   </table>
 
   <div class="foot">备品备件库存管理系统 · v1.8.83 发布报告 · 2026-12-13</div>

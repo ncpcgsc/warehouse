@@ -7,6 +7,11 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="alternate icon" href="/favicon.ico" sizes="32x32">
     <meta name="theme-color" content="#2563eb">
+    <!-- v1.8.83：版本串注入入口页，现场一条 `curl http://host:8081/` 即可确认部署版本。
+         此前版本串只被侧栏（布局组件）引用 → 被 Vite 拆成懒加载 chunk，入口页对版本不可见，
+         确认版本必须先知道带 hash 的 chunk 文件名或 grep 整个 assets 目录。
+         content 里的版本占位符由 vite.config.ts 构建期替换；取不到版本时构建直接失败（不做 0.0.0 静默回落）。 -->
+    <meta name="app-version" content="%APP_VERSION%" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <!-- v1.7.0：入口页禁缓存。
          背景：静态 chunk 文件名带内容 hash（内容变则文件名变），本可长期缓存；

@@ -833,6 +833,21 @@ with zipfile.ZipFile(OUT) as zf:
         if not hit_1877:
             problems.append('包内 jar 的前端产物未注入版本号 1.8.83')
 
+        # ---- v1.8.83-fix：版本串必须出现在入口页，而不只在懒加载 chunk ----
+        # 背景：版本串此前只被侧栏（布局组件）引用 → 被 Vite 拆成懒加载 chunk，
+        # 入口 index.html 对版本不可见，现场确认部署版本必须先知道带 hash 的 chunk 文件名。
+        _entry_html_name = 'BOOT-INF/classes/static/index.html'
+        if _entry_html_name not in jz.namelist():
+            problems.append('包内 jar 缺少 static/index.html（前端入口页缺失）')
+        else:
+            _entry_html = jz.read(_entry_html_name).decode('utf-8', 'ignore')
+            if 'name="app-version"' not in _entry_html:
+                problems.append('包内 jar 的入口页缺少 name="app-version" meta（版本串无法一条 curl 确认）')
+            if 'content="1.8.83"' not in _entry_html:
+                problems.append('包内 jar 的入口页版本串不是 1.8.83')
+            if '%APP_VERSION%' in _entry_html:
+                problems.append('包内 jar 的入口页仍残留 %APP_VERSION% 占位符（构建期注入未生效）')
+
         # ---- v1.8.76：jar 内 OutboundController 须引用标准错误出口（错误码不被吞）----
         _cp76 = 'BOOT-INF/classes/com/sunlee/bus/controller/OutboundController.class'
         if _cp76 in jz.namelist():

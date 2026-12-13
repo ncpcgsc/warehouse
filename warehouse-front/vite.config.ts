@@ -1,29 +1,60 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { resolve } from 'path'
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
+import {
+  assertVersionInHtml,
+  injectVersionIntoHtml,
+  resolveAppVersion
+} from './src/utils/appVersion'
 
 /**
  * v1.8.61：构建期读取后端 pom.xml 的 <version>，注入全局常量 __APP_VERSION__。
  * 背景：侧栏页脚版本号此前硬编码 'v1.0.0'，与实际交付版本（v1.8.60）长期不符。
- * 改为单一真源 = 后端 pom 版本号，前端发版不会再漂移；读取失败时回落 '0.0.0' 且不阻断构建。
+ * 改为单一真源 = 后端 pom 版本号，前端发版不会再漂移。
+ *
+ * v1.8.83：① 读取失败不再回落 '0.0.0'，改为构建直接失败（fail-closed）；
+ *          ② 版本串同时注入入口 index.html 的 <meta name="app-version">，
+ *             现场一条 `curl /` 即可确认部署版本，无需先知道带 hash 的 chunk 文件名。
+ * 解析/注入的纯函数在 src/utils/appVersion.ts（有单测），本文件只负责文件 IO。
  */
+const POM_PATH = resolve(__dirname, '../warehouse-back/pom.xml')
+
 function readBackendVersion(): string {
+  let pom: string
   try {
-    const pomPath = resolve(__dirname, '../warehouse-back/pom.xml')
-    // 先剔除 <parent> 块，否则会取到 spring-boot-starter-parent 的版本号
-    const pom = readFileSync(pomPath, 'utf-8').replace(/<parent>[\s\S]*?<\/parent>/, '')
-    const matched = pom.match(/<version>([^<]+)<\/version>/)
-    return matched ? matched[1].trim() : '0.0.0'
-  } catch {
-    return '0.0.0'
+    pom = readFileSync(POM_PATH, 'utf-8')
+  } catch (error) {
+    throw new Error(`[app-version] 读取后端 pom 失败：${POM_PATH}（${(error as Error).message}）`)
+  }
+  return resolveAppVersion(pom, POM_PATH)
+}
+
+const APP_VERSION = readBackendVersion()
+
+/**
+ * 把版本串写进入口页，并在产物落盘后读回来核对一遍。
+ * 写 = transformIndexHtml，读回来 = closeBundle，两者都过才算注入成功。
+ */
+function appVersionPlugin(version: string): Plugin {
+  return {
+    name: 'warehouse-app-version',
+    transformIndexHtml(html) {
+      return injectVersionIntoHtml(html, version)
+    },
+    closeBundle() {
+      const outHtml = resolve(__dirname, 'dist/index.html')
+      if (!existsSync(outHtml)) return // dev server 不产出 dist，跳过自校验
+      assertVersionInHtml(readFileSync(outHtml, 'utf-8'), version)
+      console.log(`[app-version] dist/index.html 自校验通过，版本串 = ${version}`)
+    }
   }
 }
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), appVersionPlugin(APP_VERSION)],
   define: {
-    __APP_VERSION__: JSON.stringify(readBackendVersion())
+    __APP_VERSION__: JSON.stringify(APP_VERSION)
   },
   resolve: {
     alias: {

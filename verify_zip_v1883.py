@@ -94,6 +94,17 @@ with zipfile.ZipFile(ZIP) as z:
         if any(b'1.8.73' in jz.read(n) for n in fe):
             problems.append('jar 内前端产物残留 1.8.73')
 
+        # ---- v1.8.83-fix：与 package_v1883.py 相互独立地校验入口页版本串 ----
+        _entry_name = 'BOOT-INF/classes/static/index.html'
+        if _entry_name not in jn:
+            problems.append('jar 内缺少 static/index.html')
+        else:
+            _entry_html = jz.read(_entry_name).decode('utf-8', 'ignore')
+            if 'name="app-version" content="1.8.83"' not in _entry_html:
+                problems.append('jar 内入口页未带 app-version=1.8.83（版本串修复未进包）')
+            if '%APP_VERSION%' in _entry_html:
+                problems.append('jar 内入口页残留 %APP_VERSION% 占位符')
+
         # ---- v1.8.75 第六轮：与 package_v1875.py 相互独立的校验项 ----
         # ---- v1.8.79 第七轮：与 package_v1879.py 相互独立的校验项 ----
         _oc76 = 'BOOT-INF/classes/com/sunlee/bus/controller/OutboundController.class'
