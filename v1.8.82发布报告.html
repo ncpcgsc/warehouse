@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>备品备件库存管理系统 v1.8.82 发布报告</title>
+<style>
+  body{font-family:"Microsoft YaHei",Segoe UI,sans-serif;margin:0;background:#f5f6f8;color:#222}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 40px 60px}
+  h1{font-size:26px;margin:0 0 6px;color:#1a3a6b}
+  .sub{color:#666;font-size:14px;margin-bottom:24px}
+  h2{font-size:18px;margin:28px 0 10px;padding-left:10px;border-left:4px solid #2b6cb0;color:#1a3a6b}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:13px;box-shadow:0 1px 3px #0001}
+  th,td{border:1px solid #dfe3e8;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#eef3fa;color:#274b7a;font-weight:600}
+  tr:nth-child(even) td{background:#fafbfd}
+  .ok{color:#1a7f37;font-weight:600}
+  .tag{display:inline-block;background:#e6f0fb;color:#2b6cb0;border-radius:4px;padding:1px 7px;font-size:12px;margin-right:4px}
+  .warn{color:#b8860b}
+  code{background:#f0f2f5;padding:1px 5px;border-radius:3px;font-size:12px}
+  .foot{margin-top:30px;color:#888;font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>备品备件库存管理系统 — v1.8.82 发布报告</h1>
+  <div class="sub">发布日 2026-12-13 · 依赖补齐（P2-5）+ 迁移脚本门禁（P2-6）· 零接口 / 零 SQL / 零 RBAC / 零账本变更 · 存量库停服换 jar</div>
+
+  <h2>一、本轮变更</h2>
+  <table>
+    <tr><th width="90">项</th><th>内容</th><th width="260">验证</th></tr>
+    <tr><td><span class="tag">P2-5</span>依赖升版</td>
+      <td><code>hutool-all</code> 5.8.25→<b>5.8.42</b>；<code>druid-spring-boot-3-starter</code> 1.2.20→<b>1.2.27</b>；<code>mysql-connector-j</code> 由 BOM 管 9.4.0 改为<b>显式钉 9.5.0</b>（防随 Spring Boot 升版静默漂移）；POI 保持 <b>5.4.1</b>（CVE-2025-31672 修复红线不动）。</td>
+      <td>jar 内 lib 版本逐一核验到位；POI 5.4.1 在包、5.2.5 不在包</td></tr>
+    <tr><td><span class="tag">P2-6</span>迁移脚本门禁</td>
+      <td>新增 <code>mysql/MIGRATION_MANIFEST.md</code>（47 SQL 唯一登记表：2 枢纽 + 45 增量）+ <code>tools/verify_migrations.py</code>（R0–R5 只读校验，磁盘↔清单双向一致 + DDL 对象已沉淀到新装路径；<code>--self-test</code> 真注入 6 坏样本）+ <code>tools/verify-all.bat</code> 的 <code>[1.5/3] Migration manifest gate</code>。</td>
+      <td>与 <code>schema_diff.py</code> 互补：静态文本层 vs 运行实例层</td></tr>
+    <tr><td><span class="tag">断言</span>门禁先行</td>
+      <td>新增 <code>DependencyVersionV1882Test</code>（5 条）。旧 pom 下 4 条 FAIL、升版后 5/5；拦截实验回退 druid/hutool 两属性 → 2 条 FAIL、还原 md5 逐字节一致。</td>
+      <td class="ok">非恒真，已证明判别力</td></tr>
+  </table>
+
+  <h2>二、验证矩阵</h2>
+  <table>
+    <tr><th>验证项</th><th>方法</th><th>结果</th></tr>
+    <tr><td>后端全量回归</td><td><code>mvn -o clean test</code></td><td class="ok">910 / 910（基线 905 + 新增 5）</td></tr>
+    <tr><td>前端类型 / 单测</td><td>vue-tsc / vitest</td><td class="ok">零错 / 55 / 55（8 spec）</td></tr>
+    <tr><td>依赖树实际版本</td><td>jar 内 BOOT-INF/lib 解包核验</td><td class="ok">hutool 5.8.42 · druid 1.2.27 · connector 9.5.0 · POI 5.4.1</td></tr>
+    <tr><td>导入解析零漂移</td><td>独立指纹探针直调 <code>ExcelImportParseSupport</code>，hutool 5.8.25/5.8.42 两套 classpath 跑同一真实 Excel</td><td class="ok">SHA-256 完全相同（20068 行 / 1666738 字节）</td></tr>
+    <tr><td>connector 认证链</td><td>9.5.0 驱动只读直连 + 现场真实登录/查询</td><td class="ok">AUTH_OK、无 gssapi 误判；登录 code=200、受保护端点返回 2916 条</td></tr>
+    <tr><td>迁移清单校验器</td><td>正式校验 + <code>--self-test</code> 6 坏样本 + 磁盘级拦截实验</td><td class="ok">47 全登记、6 坏样本全命中；删登记→FAIL、还原 PASS</td></tr>
+    <tr><td>结构一致性</td><td><code>schema_diff.py --build-fresh</code>（演练库，不碰现场）</td><td class="ok">33 表 / 331 列 / 104 索引全一致</td></tr>
+    <tr><td>安装包双校验</td><td><code>package_v1882.py</code> + <code>verify_zip_v1882.py</code>（相互独立）</td><td class="ok">409 项 / 151.8 MB，双校验通过</td></tr>
+    <tr><td>现场账本零扰动</td><td>只读 SQL（部署前后）</td><td class="ok">Σ=35488.3250 · 差异 0 · 事件 3901/2911 · 水位 8900 · QA 0</td></tr>
+    <tr><td>现场 RBAC / 健康</td><td>启动日志 + 8082 actuator</td><td class="ok">漏配 0（总计 171）· health UP · 启动 ERROR 0</td></tr>
+  </table>
+
+  <h2>三、交付物与校验值</h2>
+  <table>
+    <tr><th>产物</th><th>值</th></tr>
+    <tr><td>安装包</td><td><code>warehouse-v1.8.82-install.zip</code> · 409 项 / 151.8 MB</td></tr>
+    <tr><td>zip md5</td><td><code>f3bb7ba147de53a310b2832df78d4ffe</code></td></tr>
+    <tr><td>jar md5</td><td><code>e45db73148512b6339ce05dd400a6fa4</code></td></tr>
+    <tr><td>现场进程</td><td>javaw PID <b>4192</b>（8081 业务 / 8082 管理），MariaDB PID 20740</td></tr>
+    <tr><td>回滚锚点</td><td><code>D:\Dwarehouse\backup\warehouse.jar.v1.8.81.bak</code>（md5 <code>18ce025eb84dd68bbb9020d62bd0e9d4</code>）— 停服覆盖后重启即可，无需回退数据库</td></tr>
+  </table>
+
+  <h2>四、提交与遗留</h2>
+  <table>
+    <tr><th>类别</th><th>说明</th></tr>
+    <tr><td>代码提交</td><td>准备阶段 <code>983d04f</code>（5 项：pom 依赖、迁移清单、校验器、verify-all 门禁、依赖门禁测试）；本轮发版提交含 pom bump、安装说明、package/verify 脚本、本报告</td></tr>
+    <tr><td>运维提示</td><td>connector 升 9.5.0 属运行时依赖变更，已实测认证链与业务查询通过；建议日常观察连接池与认证日志</td></tr>
+    <tr><td>迁移层定位</td><td>本轮门禁为静态文本层；Flyway 类运行期迁移会改现场 schema，仍需业务确认后另开专项</td></tr>
+  </table>
+
+  <div class="foot">v1.8.82 发布报告 · 所有数字为实测，非引用历史版本</div>
+</div>
+</body>
+</html>

@@ -10,7 +10,7 @@
 	</parent>
 	<groupId>com.sunlee</groupId>
 	<artifactId>warehouse</artifactId>
-	<version>1.8.81</version>
+	<version>1.8.82</version>
 	<name>warehouse</name>
 	<description>仓库管理系统</description>
 
