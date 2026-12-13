@@ -17,9 +17,19 @@
 	<properties>
 		<java.version>21</java.version>
 		<mybatisplus.version>3.5.5</mybatisplus.version>
-		<druid.version>1.2.20</druid.version>
+		<!-- v1.8.82 / P2-5：druid 1.2.20 → 1.2.27（连接池小版本，修复期内的缺陷补丁） -->
+		<druid.version>1.2.27</druid.version>
 		<sa-token.version>1.38.0</sa-token.version>
-		<hutool.version>5.8.25</hutool.version>
+		<!-- v1.8.82 / P2-5：hutool 5.8.25 → 5.8.42（滞后 17 个小版本，含缺陷与安全修复） -->
+		<hutool.version>5.8.42</hutool.version>
+		<!--
+		  v1.8.82 / P2-5：显式钉 connector 9.5.0。
+		  此前未声明版本，由 Spring Boot 3.5.5 BOM 管 9.4.0；显式钉版避免 BOM 随
+		  Spring Boot 升版静默漂移，且 9.5.0 已在本地 .m2 缓存、可离线构建。
+		  ★注意：现场启动仍必须显式传 DB_PASSWORD（jar 内 fail-closed），
+		  否则空密码握手回落 gssapi 备选认证（v1.8.80 踩坑）。
+		-->
+		<mysql.version>9.5.0</mysql.version>
 		<pinyin4j.version>2.5.1</pinyin4j.version>
 	</properties>
 

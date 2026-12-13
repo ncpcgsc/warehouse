@@ -50,6 +50,14 @@ if not "%RC%"=="0" (
 )
 echo [OK] All tests passed.
 
+echo [1.5/3] Migration manifest gate ...
+python "%ROOT%\tools\verify_migrations.py"
+if errorlevel 1 (
+  echo [FAIL] Migration manifest gate failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Migration manifest gate passed.
+
 if /I "%~1"=="--with-package" (
   echo.
   echo [2/2] Packaging gates ...
