@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>备品备件库存管理系统 v1.8.83 发布报告</title>
+<style>
+  body{font-family:"Microsoft YaHei",Segoe UI,sans-serif;margin:0;background:#f5f6f8;color:#222}
+  .wrap{max-width:1100px;margin:0 auto;padding:32px 40px 60px}
+  h1{font-size:26px;margin:0 0 6px;color:#1a3a6b}
+  .sub{color:#666;font-size:14px;margin-bottom:24px}
+  h2{font-size:18px;margin:28px 0 10px;padding-left:10px;border-left:4px solid #2b6cb0;color:#1a3a6b}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:13px;box-shadow:0 1px 3px #0001}
+  th,td{border:1px solid #dfe3e8;padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#eef3fa;color:#274b7a;font-weight:600}
+  tr:nth-child(even) td{background:#fafbfd}
+  .ok{color:#1a7f37;font-weight:600}
+  .tag{display:inline-block;background:#e6f0fb;color:#2b6cb0;border-radius:4px;padding:1px 7px;font-size:12px;margin-right:4px}
+  .warn{color:#b8860b}
+  code{background:#f0f2f5;padding:1px 5px;border-radius:3px;font-size:12px}
+  .foot{margin-top:30px;color:#888;font-size:12px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>备品备件库存管理系统 — v1.8.83 发布报告</h1>
+  <div class="sub">发布日 2026-12-13 · 版本升版发布（内容等价 v1.8.82）· 零代码 / 零接口 / 零 SQL / 零 RBAC / 零账本变更 · 存量库停服换 jar</div>
+
+  <h2>一、本轮性质：纯版本升版</h2>
+  <table>
+    <tr><th width="120">项</th><th>内容</th><th width="230">说明</th></tr>
+    <tr><td><span class="tag">升版</span>1.8.82 → 1.8.83</td>
+      <td>仅变更版本串：<code>pom.xml</code> 项目版本、前端 vite 构建注入、安装说明头部、打包/校验脚本派生。<b>无任何 Java/前端业务代码改动</b>（<code>git status</code> 干净基线，提交 <code>c3861f1</code> 之后无源码变更）。</td>
+      <td>依赖与功能基线完全延续 v1.8.82</td></tr>
+    <tr><td><span class="tag">延续</span>依赖基线</td>
+      <td><code>hutool-all</code> <b>5.8.42</b> / <code>druid-spring-boot-3-starter</code> <b>1.2.27</b> / <code>mysql-connector-j</code> <b>9.5.0</b>（显式钉版）/ POI <b>5.4.1</b>（CVE-2025-31672 红线不动）。</td>
+      <td>jar 内 lib 逐一核验到位</td></tr>
+    <tr><td><span class="tag">延续</span>迁移脚本门禁</td>
+      <td><code>mysql/MIGRATION_MANIFEST.md</code>（47 SQL：2 枢纽 + 45 增量）+ <code>tools/verify_migrations.py</code>（R0–R5）+ <code>verify-all.bat</code> 的 <code>[1.5/3]</code> 门禁全部保留并复跑通过。</td>
+      <td class="ok">47/47 登记且新装覆盖完整</td></tr>
+    <tr><td><span class="tag">观察</span>connector 9.5.0</td>
+      <td>承接上一轮专项运行期观察结论：驱动协商 <code>mysql-connector-j-9.5.0</code>、字符集协商到 <code>utf8mb4</code>、decimal(12,4)/datetime 精度与客户端直查逐字段一致、<code>mysql_native_password</code> 认证无 gssapi 误判、连接池 min-idle 稳态；只读负载前后 <code>ABORTED_CONNECTS</code> / <code>ABORTED_CLIENTS</code> / <code>SLOW_QUERIES</code> 差值均为 0。</td>
+      <td class="ok">无风险信号</td></tr>
+  </table>
+
+  <h2>二、验证矩阵</h2>
+  <table>
+    <tr><th>验证项</th><th>方法</th><th>结果</th></tr>
+    <tr><td>后端全量回归 + 打包</td><td><code>mvn -o clean package</code>（含测试）</td><td class="ok">910 / 910，BUILD SUCCESS</td></tr>
+    <tr><td>前端类型检查 / 单测</td><td><code>vue-tsc</code> / <code>vitest run</code></td><td class="ok">零错 / 55 / 55</td></tr>
+    <tr><td>前端版本串注入</td><td>grep dist + static + jar 内 static</td><td class="ok">1.8.83 唯一命中、1.8.82 零残留</td></tr>
+    <tr><td>jar 内依赖版本</td><td>解包 <code>BOOT-INF/lib</code></td><td class="ok">hutool 5.8.42 / druid 1.2.27 / connector 9.5.0 / POI 5.4.1</td></tr>
+    <tr><td>安装包独立二次校验</td><td><code>verify_zip_v1883.py</code></td><td class="ok">全部通过（409 项 / 151.8 MB）</td></tr>
+    <tr><td>迁移脚本门禁</td><td><code>tools/verify_migrations.py</code></td><td class="ok">47 个 SQL 全登记、新装覆盖完整</td></tr>
+    <tr><td>启动异常面</td><td>日志 <code>PID 12916</code> 启动段</td><td class="ok">ERROR 0；3 条 WARN 全为预期（Druid 提示 + JVM GC metrics）</td></tr>
+    <tr><td>RBAC 启动自检</td><td>启动日志</td><td class="ok">受保护 164 / 公开放行 5 / 管理限定 0 / 登录豁免 2 / <b>漏配 0</b>（总计 171）</td></tr>
+    <tr><td>业务链路</td><td>登录 + 受保护端点</td><td class="ok"><code>POST /login/login</code> code=200；<code>/goods/loadAllGoods</code> code=0、2916 条、中文正常</td></tr>
+    <tr><td>前端运行时版本串</td><td>HTTP 拉 <code>assets/index-YP_QYd6F.js</code></td><td class="ok">HTTP 200、含 1.8.83（布局组件 chunk，路由懒加载）</td></tr>
+    <tr><td>健康端点</td><td><code>8082/actuator/health</code></td><td class="ok">{"status":"UP"}</td></tr>
+    <tr><td>账本零扰动</td><td>部署前后只读 SQL 对比</td><td class="ok">Σgoods = Σstock = <b>35488.3250</b>、逐商品差异 0、inport 3901 / sales 2911、水位 8900 — 完全不变</td></tr>
+  </table>
+
+  <h2>三、交付物与校验值</h2>
+  <table>
+    <tr><th width="220">文件</th><th>校验值</th><th width="150">备注</th></tr>
+    <tr><td><code>warehouse-v1.8.83-install.zip</code></td><td>md5 <code>327613bd35a8c94a234d21e4ed6e2fe8</code> · 409 项 · 151.8 MB</td><td>双脚本校验通过</td></tr>
+    <tr><td><code>warehouse-back/target/warehouse-1.8.83.jar</code></td><td>md5 <code>abbeea20b31d752560ae25f3273c905a</code> · 64,776,909 B</td><td>= 现场 jar</td></tr>
+    <tr><td><code>package_v1883.py</code> / <code>verify_zip_v1883.py</code></td><td>相互独立闸门，语法检查 PASS</td><td>历史闸门注释原样保留</td></tr>
+    <tr><td><code>安装说明.md</code></td><td>头部升至 v1.8.83，历史版本段全保留</td><td>1985 行</td></tr>
+  </table>
+
+  <h2>四、现场部署</h2>
+  <table>
+    <tr><th width="160">项</th><th>结果</th></tr>
+    <tr><td>部署前备份</td><td>现 jar 已备份为 <code>backup/warehouse.jar.v1.8.82.bak</code>（md5 <code>e45db73148512b6339ce05dd400a6fa4</code> = v1.8.82 现场 jar，<b>回滚锚点</b>）</td></tr>
+    <tr><td>进程切换</td><td>停旧 javaw（PID 4192）→ 换 jar → 启动新进程 <b>PID 12916</b>（显式注入 <code>DB_PASSWORD</code>）</td></tr>
+    <tr><td>启动耗时</td><td><code>Started WarehouseApplication v1.8.83 in 18.331 seconds</code>，8081 + 8082 均 LISTENING</td></tr>
+    <tr><td>数据库</td><td>MariaDB 12.2.2 保持运行（PID 20740），Druid <code>{dataSource-1} inited</code></td></tr>
+  </table>
+
+  <h2>五、回滚</h2>
+  <table>
+    <tr><th width="160">场景</th><th>操作</th></tr>
+    <tr><td>回退到 v1.8.82</td><td>停服 → 用 <code>backup/warehouse.jar.v1.8.82.bak</code> 覆盖 <code>warehouse.jar</code> → 启动。<b>无需回退数据库</b>（本轮零 schema/SQL 变更）</td></tr>
+    <tr><td>升级必读</td><td>手工直跑 javaw 必须显式设置 <code>DB_PASSWORD</code>（jar 内 fail-closed 无默认值）；<code>start.bat</code> 会自动读取 <code>db.password</code> 注入。前后端须同版（版本串 1.8.83）</td></tr>
+  </table>
+
+  <div class="foot">备品备件库存管理系统 · v1.8.83 发布报告 · 2026-12-13</div>
+</div>
+</body>
+</html>
