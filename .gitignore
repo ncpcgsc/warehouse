@@ -52,6 +52,10 @@ __pycache__/
 # 一次性排查/拦截/验收脚本与历史备份（保留在工作区，不进版本库）
 _*/
 _*
+# v1.8.81：前端单元测试必须进版本库（否则换 checkout/CI 后测试凭空消失）。
+# 上面的 _*/_* 会误伤 __tests__ 目录，这里精确放行前端测试文件。
+!warehouse-front/src/**/__tests__/
+!warehouse-front/src/**/__tests__/*.spec.ts
 tools/legacy/
 e2e_*.cjs
 verify_*.png

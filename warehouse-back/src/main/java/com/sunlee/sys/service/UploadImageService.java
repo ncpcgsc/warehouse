@@ -84,7 +84,11 @@ public class UploadImageService {
             try {
                 safeFile(imagePath);
                 AppFileUtils.removeFileByPath(imagePath);
-            } catch (IllegalArgumentException e) {
+            } catch (Exception e) {
+                // v1.8.81 / D1：safeFile() 把 IllegalArgumentException 包装成 BusinessException
+                // 再抛出；只 catch IllegalArgumentException 会让非法路径异常逃逸出回调，
+                // 中断同一事务登记的后续 afterCommit 动作。与本类 renameTemporaryAfterCommit
+                // 保持一致，统一 catch(Exception)，非法路径只记 WARN 不扩散。
                 log.warn("拒绝删除非法图片路径: {}", imagePath);
             }
         });

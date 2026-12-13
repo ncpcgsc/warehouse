@@ -107,6 +107,42 @@ public final class PasswordUtil {
         }
     }
 
+    /**
+     * 密码统一校验入口（v1.8.81）：旧 MD5 与 PBKDF2 双口径的<b>单一真源</b>。
+     *
+     * <p>此前 {@code LoginController#login} 与 {@code PasswordVerifyService#matchesCurrentUser}
+     * 各自维护同一段判定（注释明示"逐行对照复制"），历史上因 salt NULL、大小写比较两处口径
+     * 漂移各修过一次。本方法把判定收敛到一处，参数显式传入（不依赖 Constast，避免 common→
+     * 业务常量反向依赖）。
+     *
+     * <p>语义与收敛前两处调用点逐字同构：
+     * <ul>
+     *   <li>stored 为 null/空串 → false；</li>
+     *   <li>旧 MD5（isLegacy）：safeSalt = salt!=null?salt:""，计算后 equalsIgnoreCase 比较；</li>
+     *   <li>PBKDF2：委托 {@link #matches(String, String)}。</li>
+     * </ul>
+     *
+     * @param plain      明文密码
+     * @param stored     库里存储的哈希（旧 MD5 或 pbkdf2$...）
+     * @param salt       旧 MD5 的盐（可为 null，按空串处理）
+     * @param iterations 旧 MD5 迭代次数（{@code Constast.HASHITERATIONS}）
+     * @return true=密码正确
+     */
+    public static boolean verify(String plain, String stored, String salt, int iterations) {
+        if (stored == null || stored.isEmpty()) {
+            return false;
+        }
+        if (isLegacy(stored)) {
+            try {
+                return legacyMd5Hash(plain, salt != null ? salt : "", iterations)
+                        .equalsIgnoreCase(stored);
+            } catch (Exception e) {
+                return false;
+            }
+        }
+        return matches(plain, stored);
+    }
+
     /** 防时序攻击的定长比较 */
     private static boolean slowEquals(byte[] a, byte[] b) {
         if (a.length != b.length) {

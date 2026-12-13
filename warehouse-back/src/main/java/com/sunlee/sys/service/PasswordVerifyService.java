@@ -42,24 +42,9 @@ public class PasswordVerifyService {
         if (user == null) {
             return false;
         }
-        String hashedPwd = user.getPwd();
-        if (hashedPwd == null || hashedPwd.isEmpty()) {
-            return false;
-        }
-        // 与 LoginController#login 保持一致的密码口径：
-        // ① 旧系统 Shiro Md5Hash（salt + 源串 MD5，再对二进制结果迭代），忽略大小写比较；
-        // ② 新口径 PBKDF2（PasswordUtil.matches）。首次登录成功后旧哈希会被升级，
-        //    因此线上超管账户通常走 ②，但 ① 必须保留以兼容尚未二次登录的账户。
-        if (PasswordUtil.isLegacy(hashedPwd)) {
-            String salt = user.getSalt() != null ? user.getSalt() : "";
-            try {
-                return PasswordUtil.legacyMd5Hash(rawPwd, salt, Constast.HASHITERATIONS)
-                        .equalsIgnoreCase(hashedPwd);
-            } catch (Exception e) {
-                log.warn("二次密码验证（旧 MD5 口径）计算异常", e);
-                return false;
-            }
-        }
-        return PasswordUtil.matches(rawPwd, hashedPwd);
+        // v1.8.81：密码口径收敛到 PasswordUtil.verify（旧 MD5 迭代 + PBKDF2 双兼容、
+        // salt NULL 兜底空串、忽略大小写），与 LoginController#login 共用单一真源。
+        // verify 内部已含旧 MD5 计算异常兜底（返回 false），语义与收敛前逐字一致。
+        return PasswordUtil.verify(rawPwd, user.getPwd(), user.getSalt(), Constast.HASHITERATIONS);
     }
 }

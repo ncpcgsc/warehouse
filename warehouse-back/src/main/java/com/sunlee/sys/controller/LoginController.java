@@ -100,23 +100,15 @@ public class LoginController {
 
         // A-01 第三批：登录名等值条件下沉 IUserService.getByLoginname；登录流程其余逻辑不动。
         User user = userService.getByLoginname(loginname);
-        // 验证密码：兼容旧系统 MD5 哈希，并支持已升级的 PBKDF2 哈希
+        // 验证密码：兼容旧系统 MD5 哈希，并支持已升级的 PBKDF2 哈希。
+        // v1.8.81：判定口径收敛到 PasswordUtil.verify（旧 MD5 迭代 + salt NULL 兜底空串 +
+        // 忽略大小写 + PBKDF2），与 PasswordVerifyService 共用单一真源；user==null 时
+        // stored 传 null，verify 返回 false，保持"用户不存在与密码错走同一出口"语义。
         String hashedPwd = user == null ? null : user.getPwd();
-        boolean passwordOk = false;
-        if (user != null) {
-            if (PasswordUtil.isLegacy(hashedPwd)) {
-                // 旧系统 Shiro Md5Hash: 第1次 md5(salt+source)，后续 md5(二进制结果)
-                // v1.5.3: salt 列 DEFAULT NULL——旧账户 salt 为 NULL 时 getBytes 直接 NPE，
-                // 冒泡成"系统繁忙"而非"密码错误"；null 按空串处理（v1.8.43 收敛到 PasswordUtil）
-                String salt = user.getSalt() != null ? user.getSalt() : "";
-                // v1.5.3: isLegacy 接受大写十六进制存储，而计算结果恒为小写——
-                // 大写形式存储的旧账户恒判"密码错误"。改用忽略大小写比较
-                passwordOk = PasswordUtil.legacyMd5Hash(userVo.getPwd(), salt, Constast.HASHITERATIONS)
-                        .equalsIgnoreCase(hashedPwd);
-            } else {
-                passwordOk = PasswordUtil.matches(userVo.getPwd(), hashedPwd);
-            }
-        }
+        boolean passwordOk = PasswordUtil.verify(userVo.getPwd(),
+                hashedPwd,
+                user == null ? null : user.getSalt(),
+                Constast.HASHITERATIONS);
         // v1.8.60 Major-1：用户不存在与密码错误走同一出口 —— 既不泄露账号是否存在，
         // 也让「枚举账号名」同样消耗失败额度。
         if (!passwordOk) {

@@ -441,15 +441,10 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
      */
     private Map<Integer, BigDecimal> preloadFromBalances(List<TransferItem> items, Integer customerId) {
         // v1.8.80 / O4：公共骨架收敛到 preloadBalances，保留「无结存行归一为 0」语义。
-        return preloadBalances(items, customerId,
-                number -> {
-                    if (number instanceof BigDecimal) {
-                        return (BigDecimal) number;
-                    }
-                    return number instanceof Number
-                            ? BigDecimal.valueOf(((Number) number).doubleValue())
-                            : BigDecimal.ZERO;
-                });
+        // v1.8.81 / D2：改用 SqlRowReader.decimalOf —— toString→new BigDecimal(String)
+        // 无损口径，对 Long/BigInteger 大整数不再经 double 中转丢精度；
+        // null→ZERO 的归零语义与原实现逐字一致。
+        return preloadBalances(items, customerId, com.sunlee.sys.common.SqlRowReader::decimalOf);
     }
 
     /**
@@ -467,10 +462,9 @@ public class TransferServiceImpl extends ServiceImpl<TransferMapper, Transfer> i
     private Map<Integer, BigDecimal> preloadBalancesNullable(List<TransferItem> items, Integer customerId) {
         // v1.8.80 / O4：公共骨架收敛到 preloadBalances，保留「number 非 Number 时为 null」语义
         // （建单快照依赖该 null 区分「从未持有」与「持有 0」，不可归一为 0）。
-        return preloadBalances(items, customerId,
-                number -> number instanceof Number
-                        ? BigDecimal.valueOf(((Number) number).doubleValue())
-                        : null);
+        // v1.8.81 / D2：改用 SqlRowReader.decimalOrNull —— 无损口径且 null 保留为 null，
+        // 与原「number 非 Number 时 null」语义一致（BigDecimal 走原样保留分支）。
+        return preloadBalances(items, customerId, com.sunlee.sys.common.SqlRowReader::decimalOrNull);
     }
 
     /**
