@@ -62,8 +62,8 @@
   <h2>三、交付物与校验值</h2>
   <table>
     <tr><th width="220">文件</th><th>校验值</th><th width="150">备注</th></tr>
-    <tr><td><code>warehouse-v1.8.83-install.zip</code></td><td>md5 <code>8bd3f66fac6d1ee4226c76361fb36365</code> · 409 项 · 151.8 MB</td><td>双脚本校验通过（含 v1.8.83-fix 重打）</td></tr>
-    <tr><td><code>warehouse-back/target/warehouse-1.8.83.jar</code></td><td>md5 <code>e9a85302c76ce7ddea465a3b5e91537d</code> · 64,777,192 B</td><td>= 现场 jar（v1.8.83-fix）</td></tr>
+    <tr><td><code>warehouse-v1.8.83-install.zip</code></td><td>md5 <code>d43b9cbe5d91f31c38c0d2ab41b91b11</code> · 409 项 · 151.8 MB</td><td>双脚本校验通过（含 R2-3 换包重打）</td></tr>
+    <tr><td><code>warehouse-back/target/warehouse-1.8.83.jar</code></td><td>md5 <code>48349e978216049b56fcfe74396a1bf2</code></td><td>= 现场 jar（含 R2-3 兜底 500）</td></tr>
     <tr><td><code>package_v1883.py</code> / <code>verify_zip_v1883.py</code></td><td>相互独立闸门，语法检查 PASS</td><td>历史闸门注释原样保留</td></tr>
     <tr><td><code>安装说明.md</code></td><td>头部升至 v1.8.83，历史版本段全保留</td><td>1985 行</td></tr>
   </table>
@@ -116,7 +116,22 @@
     <tr><td>静态资源</td><td>HTTP 拉入口与侧栏 chunk</td><td>入口 <code>index-DNpT7KsB.js</code> 200 / 67,177 B；侧栏 chunk 200</td></tr>
   </table>
 
-  <div class="foot">备品备件库存管理系统 · v1.8.83 发布报告 · 2026-12-13</div>
+  <h2>八、R2-3 换包部署：兜底异常 200 → 500（2026-12-14，同版号）</h2>
+  <p>第 3 批优化含一处后端行为变更：<code>GlobalExceptionHandler#handleException</code> 由裸 <code>ResultObj</code>（Spring 默认 HTTP 200 + code=-1）改为 <code>ResponseEntity&lt;ResultObj&gt;</code> + <code>INTERNAL_SERVER_ERROR</code>（HTTP 500）。响应体仍是同一份 ResultObj，前端 <code>request.ts</code> error 拦截器优先取 <code>response.data.msg</code>，用户文案不变；业务校验异常（<code>handleBusinessException</code>）仍保持 200 + code=-1，脱敏语义不回退。动机：让网关/监控/浏览器 Network 不再把系统异常记成「成功请求」，与「HTTP 200 ≠ 成功」纪律一致。</p>
+  <table>
+    <tr><th width="210">验证项</th><th>方法</th><th>结果</th></tr>
+    <tr><td>断言先行 / 拦截实验</td><td>修复前跑新断言 / 回退 200 后 <code>clean test</code></td><td>修复前 <b>3/3 FAIL</b>；修复后相关 <b>11/11 PASS</b>；拦截实验 <b>3 FAIL</b> 且逐字节还原</td></tr>
+    <tr><td>后端全量回归</td><td><code>mvn -o clean package</code></td><td><b>913 / 913</b>（910 + 3 条 R2-3 断言），BUILD SUCCESS</td></tr>
+    <tr><td>新 jar 内容核验</td><td>解压 <code>BOOT-INF/classes</code></td><td>入口页 <code>app-version=1.8.83</code>、占位符残留 0、<code>GlobalExceptionHandler.class</code> 含 <code>INTERNAL_SERVER_ERROR</code> 常量</td></tr>
+    <tr><td>换包部署</td><td>停服 → 备份 → 换 jar → 注入 DB_PASSWORD 启动</td><td>回滚锚点 <code>backup/warehouse.jar.v1.8.83-pre-r23.bak</code>（md5 <code>e9a85302…</code>）；现场新 jar <code>48349e97…</code>；PID 1740，启动 <b>13.422 s</b></td></tr>
+    <tr><td>运行态</td><td>HTTP / health / 日志</td><td>首页 200、版本串 1.8.83、health <b>UP</b>、本日 ERROR <b>0</b>、RBAC 漏配 <b>0</b></td></tr>
+    <tr><td>账本零扰动</td><td>SQL 直验</td><td>Σgoods = Σstock = <b>35488.3250</b>；逐商品差异 <b>0</b>、逐仓位重复 <b>0</b>；inport <b>3901</b> / sales <b>2911</b>；水位 <b>8900</b></td></tr>
+    <tr><td>安装包重打</td><td>删旧包 → <code>tools/package.py</code> → <code>tools/verify_zip.py</code></td><td>zip <code>d43b9cbe…</code>（409 项/151.8 MB）、jar <code>48349e97…</code>，独立二次校验与全门禁通过</td></tr>
+    <tr><td>前端契约兼容</td><td>核 <code>request.ts</code> error 拦截器</td><td>500 走非 2xx 分支，优先显示服务端 <code>msg</code>；用户可读文案不变</td></tr>
+  </table>
+  <p><b>回滚</b>：停服 → 用 <code>backup/warehouse.jar.v1.8.83-pre-r23.bak</code>（兜底 200 版）覆盖 <code>warehouse.jar</code> → 启动；无需回退数据库（零 schema/SQL 变更）。<b>说明</b>：现场无现成的未捕获异常触发端点，按红线不为验证而注入 bug，兜底 500 以单测 3 条断言 + class 常量核验 + 启动无 ERROR 作为替代证据。</p>
+
+  <div class="foot">备品备件库存管理系统 · v1.8.83 发布报告 · 2026-12-14</div>
 </div>
 </body>
 </html>

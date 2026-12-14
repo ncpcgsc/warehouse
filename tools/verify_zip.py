@@ -30,6 +30,25 @@ JAR = CFG['jar']
 if '--zip' in sys.argv:
     ZIP = sys.argv[sys.argv.index('--zip') + 1]
 
+
+def _has_self_referential_zip_md5(doc: str) -> bool:
+    """包内文档写 zip 自身 md5 即为自指：任何改动都会让指纹不可收敛。"""
+    return bool(re.search(r'zip\s*(?:md5|校验值)[^\n]{0,80}?\b[0-9a-f]{32}\b', doc, re.I))
+
+
+def _self_test_doc_gate() -> int:
+    good = '当前版本 v1.8.83，jar md5 48349e978216049b56fcfe74396a1bf2，zip 校验值见发布报告'
+    bad = '当前版本 v1.8.83，交付 zip md5 a9d1a09e0733acb07575228af73ec6fe（409 项）'
+    if _has_self_referential_zip_md5(good) or not _has_self_referential_zip_md5(bad):
+        print('[FAIL] 自指门禁 self-test 未通过（负向断言恒真风险）', file=sys.stderr)
+        return 1
+    print('[verify-zip self-test] 自指门禁 OK：正常文档 PASS / 写 zip 自身 md5 FAIL')
+    return 0
+
+
+if '--doc-self-test' in sys.argv:
+    raise SystemExit(_self_test_doc_gate())
+
 problems = []
 if not os.path.isfile(ZIP):
     raise SystemExit('[ABORT] 安装包不存在: ' + ZIP)
@@ -55,6 +74,10 @@ with zipfile.ZipFile(ZIP) as z:
     doc = z.read('安装说明.md').decode('utf-8', 'ignore')
     if V not in doc.splitlines()[0] or '迁移' not in doc:
         problems.append(f'包内安装说明不是 {V} 版')
+    # R2-3 换包补强：安装说明在包内白名单，写 zip 自身 md5 会造成「改文档→md5 变→再改文档」
+    # 的循环依赖，交付指纹永不收敛。历史上从未写过 zip md5，这里把它固化为硬断言。
+    if _has_self_referential_zip_md5(doc):
+        problems.append('包内安装说明含 zip 自身 md5（32 位十六进制）—— 自指陷阱，指纹不可收敛')
 
     # 6 个交付脚本：GBK + CRLF + 无硬编码口令 + 读 db.password
     for bat in ('start.bat', 'setup.bat', 'backup.bat', 'backup-on-exit.bat',
