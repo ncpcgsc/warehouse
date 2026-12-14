@@ -79,6 +79,30 @@ if errorlevel 1 (
   exit /b 1
 )
 echo [OK] Dependency baseline audit passed.
+python "%ROOT%\tools\verify_ci.py"
+if errorlevel 1 (
+  echo [FAIL] CI config gate failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] CI config gate passed.
+python "%ROOT%\tools\verify_wire_format.py"
+if errorlevel 1 (
+  echo [FAIL] Wire format manifest gate failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Wire format manifest gate passed.
+python "%ROOT%\tools\verify_frontend_lint.py"
+if errorlevel 1 (
+  echo [FAIL] Frontend lint ratchet failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Frontend lint ratchet passed.
+python "%ROOT%\tools\verify_static.py"
+if errorlevel 1 (
+  echo [FAIL] Frontend dist/static sync gate failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Frontend dist/static sync gate passed.
 
 if /I "%~1"=="--with-package" (
   echo.

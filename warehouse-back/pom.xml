@@ -191,4 +191,41 @@
 		</plugins>
 	</build>
 
+	<!--
+	  v1.8.83-fix / R1-4：覆盖率数据只通过 -Pcoverage 显式开启。
+	  为什么不放进默认 <build><plugins>：本仓发布闭环用 `mvn -o clean package`（离线、
+	  910/910），默认链路引入新插件会①破坏离线可复现性②改变 jar 构建行为。
+	  opt-in profile 保证默认产物指纹不变，覆盖率只作为观察数据（非硬门禁）。
+	  用法：mvn -Pcoverage test  ->  warehouse-back/target/site/jacoco/index.html
+	-->
+	<profiles>
+		<profile>
+			<id>coverage</id>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.jacoco</groupId>
+						<artifactId>jacoco-maven-plugin</artifactId>
+						<version>0.8.13</version>
+						<executions>
+							<execution>
+								<id>prepare-agent</id>
+								<goals>
+									<goal>prepare-agent</goal>
+								</goals>
+							</execution>
+							<execution>
+								<id>report</id>
+								<phase>test</phase>
+								<goals>
+									<goal>report</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
+
 </project>
