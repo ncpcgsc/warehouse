@@ -1,3 +1,9 @@
+# ⚠ 历史方案（v1.8.83-fix 评估 R1-3）：本文件为早期「三服务 + MySQL 8.0」部署形态，
+#   与生产现场（单 fat jar 内嵌前端 + MariaDB）及 deploy/nas-docker（mariadb:12.2.2 +
+#   temurin:21-jre）均不一致，且不在 package_v*.py / verify_zip_v*.py / verify-all.bat
+#   任何发布门禁的覆盖范围内 —— 不建议直接用于生产。
+#   推荐路径：现场安装 zip（生产）或 deploy/nas-docker/（容器化），详见 README.md
+#   「部署形态与唯一推荐路径」一节。保留本文件仅供历史追溯与本地实验。
 services:
   mysql:
     image: mysql:8.0

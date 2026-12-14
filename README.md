@@ -134,12 +134,21 @@ npm run build
 # 产物在 warehouse-frontend/dist/
 ```
 
-### 🐳 Docker 部署
-```bash
-docker compose up -d
-```
-后端容器端口 `8081`，前端 `80`。后端连接串由 `DB_HOST`/`DB_PORT`/`DB_USER`/`DB_PASSWORD`
-环境变量在 `Dockerfile` 内拼装，默认指向 compose 网络内的 `mysql:3306`。
+### 🐳 部署形态与唯一推荐路径
+
+> **v1.8.83-fix 评估（R1-3）**：仓库内存在三套部署形态，**只有前两套在发布闭环与校验脚本的覆盖范围内**。
+
+| 形态 | 位置 | 内容 | 状态 |
+| --- | --- | --- | --- |
+| 现场 Windows 安装包 | `warehouse-v1.8.83-install.zip` → 安装说明 | 单 fat jar（内嵌前端）+ 自带 JRE/MariaDB + 6 个 bat + `db.password`；8081 业务 / 8082 管理端口（绑 127.0.0.1） | ✅ **生产推荐** |
+| NAS Docker | `deploy/nas-docker/` | 单 jar 内嵌前端 + `mariadb:12.2.2` + `temurin:21-jre`，仅暴露 8081；`initdb/01-warehouse.sql` 仅首次空卷执行 | ✅ 备用/NAS 推荐 |
+| 根目录 `docker-compose.yml` | 仓库根 | 三服务（`mysql:8.0` + 独立后端容器 + 前端 Nginx:80），后端连接串由 Dockerfile 按 `DB_*` 拼装 | ⚠ **历史方案，未纳入发布闭环，不建议直接用于生产** |
+
+根目录 compose 使用 MySQL 8.0 而现场/NAS 均为 MariaDB，且前后端分离容器与「jar 内嵌前端」的交付形态不一致；
+其 `Dockerfile` 与初始化脚本也不在 `package_v*.py` / `verify_zip_v*.py` / `verify-all.bat` 的任何门禁内。
+如需容器化部署，请走 `deploy/nas-docker/`（含 README、SHA256SUMS、`RESTORE_CONFIRM=YES` 恢复闸门）。
+
+现场守护与探活脚本见 `deploy/windows/`（默认只告警、不擅自拉起服务）。
 
 ### 🧪 运行测试
 ```bash
