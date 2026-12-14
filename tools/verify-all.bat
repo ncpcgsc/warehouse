@@ -103,6 +103,18 @@ if errorlevel 1 (
   exit /b 1
 )
 echo [OK] Frontend dist/static sync gate passed.
+python "%ROOT%\tools\verify_bundle_size.py"
+if errorlevel 1 (
+  echo [FAIL] Frontend bundle size ratchet failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Frontend bundle size ratchet passed.
+python "%ROOT%\tools\analyze_long_tx.py" --self-test
+if errorlevel 1 (
+  echo [FAIL] Long-tx analyzer self-test failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Long-tx analyzer self-test passed (report-only analyzer at runtime).
 
 if /I "%~1"=="--with-package" (
   echo.

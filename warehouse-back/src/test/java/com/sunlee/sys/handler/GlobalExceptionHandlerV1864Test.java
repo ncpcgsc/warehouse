@@ -62,14 +62,20 @@ class GlobalExceptionHandlerV1864Test {
     }
 
     @Test
-    @DisplayName("反向断言：业务校验与兜底异常仍返回 ResultObj（200 + code=-1）")
-    void businessAndFallbackStay200() {
+    @DisplayName("反向断言：业务校验仍 200 + code=-1；兜底异常改 500（v1.8.83-fix R2-3）")
+    void businessStays200AndFallbackIs500() {
         com.sunlee.sys.common.ResultObj business = handler.handleBusinessException(
                 new BusinessException("库存不足"));
         assertEquals(-1, business.getCode());
         assertEquals("库存不足", business.getMsg());
 
-        com.sunlee.sys.common.ResultObj fallback = handler.handleException(new RuntimeException("boom"));
+        // v1.8.83-fix / R2-3：兜底由裸 ResultObj(200) 改为 ResponseEntity<ResultObj>(500)。
+        // 原有两条文案/错误码断言原样保留，只把取值路径改为 getBody()，并增加状态码断言。
+        ResponseEntity<?> resp = handler.handleException(new RuntimeException("boom"));
+        assertEquals(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, resp.getStatusCode());
+        assertTrue(resp.getBody() instanceof com.sunlee.sys.common.ResultObj,
+                "响应体必须仍是 ResultObj，前端 request.ts 才能显示服务端 msg");
+        com.sunlee.sys.common.ResultObj fallback = (com.sunlee.sys.common.ResultObj) resp.getBody();
         assertEquals(-1, fallback.getCode());
         assertEquals("系统繁忙，请稍后重试或联系管理员", fallback.getMsg());
     }

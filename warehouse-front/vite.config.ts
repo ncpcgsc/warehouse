@@ -73,7 +73,14 @@ export default defineConfig({
     }
   },
   build: {
-    chunkSizeWarningLimit: 1500,
+    // v1.8.83-fix / 第 3 批 R2-4：阈值由 1500 收回到 500（Vite 默认量级）。
+    // 1500 是当初为了「不打印 echarts-vendor 1036KB / element-plus-vendor 1071KB 警告」
+    // 而调高的（实测 echarts-vendor 1,036,314 B / element-plus-vendor 1,071,461 B），
+    // 等于把首屏体积债务静音。改回 500 后构建日志会如实报警，
+    // 但阈值只影响日志、不影响产物字节（已实测 dist 逐字节一致）。
+    // 真正降体积需按需引入 echarts/core 与 Element Plus 自动导入（32+ 页面逐页联调），
+    // 属破坏性契约变更面，本批不做；由 tools/verify_bundle_size.py 锁住不继续增长。
+    chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {
         manualChunks: {

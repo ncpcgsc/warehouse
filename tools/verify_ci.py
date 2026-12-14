@@ -34,6 +34,8 @@ REQUIRED = [
     ('R11 wire format 自测', 'python tools/verify_wire_format.py --self-test', '负向断言需配活性断言'),
     ('R12 前端 lint 棘轮', 'python tools/verify_frontend_lint.py', '类型债务不得增长'),
     ('R13 前端产物同步', 'python tools/verify_static.py', '防 static 被清空后静默打出无前端 jar'),
+    ('R14 前端体积棘轮', 'python tools/verify_bundle_size.py', '首屏体积债务不得增长/告警不得静音'),
+    ('R15 长事务分析自测', 'python tools/analyze_long_tx.py --self-test', '现场日志解析口径活性（不依赖现场数据）'),
 ]
 FORBIDDEN = [
     ('F1 禁 CI 产出交付包', 'python tools/package.py', '发布闭环不在 CI'),
@@ -101,6 +103,8 @@ def self_test() -> int:
         ('删掉 wire format 门禁', ci.replace('python tools/verify_wire_format.py', 'echo skip'), pom),
         ('删掉 static 同步门禁', ci.replace('python tools/verify_static.py', 'echo skip'), pom),
         ('删掉 lint 棘轮', ci.replace('python tools/verify_frontend_lint.py', 'echo skip'), pom),
+        ('删掉体积棘轮', ci.replace('python tools/verify_bundle_size.py', 'echo skip'), pom),
+        ('删掉长事务分析自测', ci.replace('python tools/analyze_long_tx.py --self-test', 'echo skip'), pom),
         ('CI 里打包', ci.replace('      - uses: actions/checkout@v4',
                                  '      - uses: actions/checkout@v4\n      - name: bad\n        run: python tools/package.py'), pom),
         ('测试库指生产', ci.replace('TEST_DB_NAME: warehouse_test', 'TEST_DB_NAME: warehouse\n'), pom),

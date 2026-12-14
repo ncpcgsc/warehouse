@@ -82,6 +82,12 @@ jobs:
       - name: Frontend dist/static sync gate
         run: python tools/verify_static.py
 
+      - name: Frontend bundle size ratchet
+        run: python tools/verify_bundle_size.py
+
+      - name: Long-tx analyzer self-test (reporting only; no site logs in CI)
+        run: python tools/analyze_long_tx.py --self-test
+
       - name: Migration manifest gate
         run: python tools/verify_migrations.py
 

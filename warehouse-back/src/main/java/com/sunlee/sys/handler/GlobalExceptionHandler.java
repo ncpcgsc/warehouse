@@ -207,11 +207,20 @@ public class GlobalExceptionHandler {
     /**
      * 兜底异常处理：记录详细日志，但只向用户返回通用错误信息，避免泄露
      * SQL、堆栈、内部路径等敏感实现细节。
+     *
+     * <p>v1.8.83-fix / R2-3：由裸 {@link ResultObj} 改为
+     * {@code ResponseEntity<ResultObj>} 并显式 {@link HttpStatus#INTERNAL_SERVER_ERROR}。
+     * 此前 Spring 给默认 200，网关/监控/浏览器 Network 都把系统异常记成「成功请求」，
+     * 只有前端 {@code request.ts} 靠 {@code code === -1} 在成功拦截器里判失败。
+     * 改 500 后仍返回同一份 ResultObj JSON，非 2xx 拦截器优先取
+     * {@code response.data.msg} 展示，用户可读文案不变；业务校验异常
+     * （{@link #handleBusinessException(BusinessException)}）仍保持 200 + code=-1，语义不变。
      */
     @ExceptionHandler(Exception.class)
-    public ResultObj handleException(Exception e) {
+    public ResponseEntity<ResultObj> handleException(Exception e) {
         log.error("系统异常（" + requestContext() + "）", e);
-        return new ResultObj(Constast.ERROR, "系统繁忙，请稍后重试或联系管理员");
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ResultObj(Constast.ERROR, "系统繁忙，请稍后重试或联系管理员"));
     }
 
     /**
