@@ -93,6 +93,11 @@ class GoodsLockOrderV1853Test {
         String outbound = read(base + "OutboundServiceImpl.java");
         String requisition = read(base + "RequisitionServiceImpl.java");
 
+        // C1 加固：活性断言证明三个文件都读到真源码（防路径写错 → 空串恒真假通过）
+        assertTrue(inport.contains("class InportServiceImpl"), "活性断言：InportServiceImpl 源码未读到");
+        assertTrue(outbound.contains("class OutboundServiceImpl"), "活性断言：OutboundServiceImpl 源码未读到");
+        assertTrue(requisition.contains("class RequisitionServiceImpl"), "活性断言：RequisitionServiceImpl 源码未读到");
+
         // 6 条路径：Inport 2 + Outbound 2 + Requisition 1（另 1 条 v1.8.52 已有，见 Transfer/Stocktaking）
         assertEquals(2, count(inport, "GoodsLockOrder."), "入库两条写入循环都应接入排序");
         assertEquals(2, count(outbound, "GoodsLockOrder."), "出库两条写入循环都应接入排序");
@@ -108,8 +113,10 @@ class GoodsLockOrderV1853Test {
     private static String read(String p) throws IOException {
         Path path = Paths.get(p);
         assertTrue(Files.exists(path), "静态门禁找不到源码文件：" + p);
-        // 现场源码为 CRLF，先归一化换行，否则「注解紧邻方法签名」的判定会因 \r 假 FAIL
-        return Files.readString(path, StandardCharsets.UTF_8).replace("\r\n", "\n");
+        // 现场源码为 CRLF，先归一化换行，否则「注解紧邻方法签名」的判定会因 \r 假 FAIL；
+        // C1 加固：再剥离注释，防止注释中的历史写法参与计数（假绿/假红）。
+        String src = Files.readString(path, StandardCharsets.UTF_8).replace("\r\n", "\n");
+        return src.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
     }
 
     private static int count(String s, String token) {

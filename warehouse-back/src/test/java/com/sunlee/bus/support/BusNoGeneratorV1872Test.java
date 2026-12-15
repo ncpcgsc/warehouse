@@ -60,7 +60,11 @@ class BusNoGeneratorV1872Test {
         for (String mapper : new String[]{"InportMapper.java", "OutboundMapper.java"}) {
             String src = Files.readString(Paths.get(
                     "src/main/java/com/sunlee/bus/mapper/" + mapper));
-            assertTrue(src.contains("ORDER BY CHAR_LENGTH(id) DESC, id DESC LIMIT 1"),
+            // C1 加固：剥离注释，避免历史写法注释造成假绿/假红；活性断言先证明读到了真源码。
+            String code = src.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)//.*$", "");
+            assertTrue(code.contains("interface " + mapper.replace(".java", "")),
+                    "活性断言：" + mapper + " 源码未读到，禁止恒真通过");
+            assertTrue(code.contains("ORDER BY CHAR_LENGTH(id) DESC, id DESC LIMIT 1"),
                     mapper + " 必须先按长度排序，避免序号超过 99 后 MAX(id) 字典序回退");
         }
     }

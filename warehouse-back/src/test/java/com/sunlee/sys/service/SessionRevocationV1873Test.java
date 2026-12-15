@@ -73,25 +73,31 @@ class SessionRevocationV1873Test {
     @Test
     @DisplayName("GATE-01 ★ 登录必须校验 available（否则停用账号仍可登录）")
     void loginChecksAvailability() throws IOException {
-        String src = Files.readString(SRC.resolve("sys/controller/LoginController.java"), StandardCharsets.UTF_8);
+        String raw = Files.readString(SRC.resolve("sys/controller/LoginController.java"), StandardCharsets.UTF_8);
+        String src = code(raw);
+        assertTrue(src.contains("class LoginController"), "活性断言：LoginController 源码未读到，禁止恒真通过");
         assertTrue(src.contains("!Constast.AVAILABLE_TRUE.equals(user.getAvailable())"),
                 "LoginController 必须以 AVAILABLE_TRUE 校验账号启用状态");
-        assertTrue(src.contains("账号已停用"), "停用账号应有明确拒绝文案");
+        // 文案在字符串字面量内，屏蔽字面量后不可见 → 该断言必须对原始文本做
+        assertTrue(raw.contains("账号已停用"), "停用账号应有明确拒绝文案");
     }
 
     @Test
     @DisplayName("GATE-02 ★ 拦截器必须调用 assertActive（请求期兜底）")
     void interceptorEnforcesActiveState() throws IOException {
-        String src = Files.readString(SRC.resolve("sys/config/SaTokenConfigure.java"), StandardCharsets.UTF_8);
+        String src = code(Files.readString(SRC.resolve("sys/config/SaTokenConfigure.java"), StandardCharsets.UTF_8));
+        assertTrue(src.contains("class SaTokenConfigure"), "活性断言：SaTokenConfigure 源码未读到，禁止恒真通过");
         assertTrue(src.contains("sessionRevocationSupport"), "拦截器未注入会话撤销支撑");
-        assertTrue(src.contains("assertActive()"), "鉴权链路未做账号状态兜底校验");
+        assertTrue(src.contains("sessionRevocationSupport.assertActive()"), "鉴权链路未做账号状态兜底校验");
     }
 
     @Test
     @DisplayName("GATE-03 ★ 五类管理动作必须撤销会话：删用户/重置口令/改角色/改角色权限/本人改密/停角色")
     void managementActionsRevokeSessions() throws IOException {
-        String userCtrl = Files.readString(SRC.resolve("sys/controller/UserController.java"), StandardCharsets.UTF_8);
-        String roleCtrl = Files.readString(SRC.resolve("sys/controller/RoleController.java"), StandardCharsets.UTF_8);
+        String userCtrl = code(Files.readString(SRC.resolve("sys/controller/UserController.java"), StandardCharsets.UTF_8));
+        String roleCtrl = code(Files.readString(SRC.resolve("sys/controller/RoleController.java"), StandardCharsets.UTF_8));
+        assertTrue(userCtrl.contains("class UserController"), "活性断言：UserController 源码未读到");
+        assertTrue(roleCtrl.contains("class RoleController"), "活性断言：RoleController 源码未读到");
 
         assertEquals(4, countOf(userCtrl, "sessionRevocationSupport.revoke("),
                 "用户控制器应在删除/重置口令/改角色/改密四处撤销会话");
@@ -102,10 +108,26 @@ class SessionRevocationV1873Test {
     @Test
     @DisplayName("GATE-04 ★ 角色关联用户查询必须存在，否则角色权限变更无法撤销会话")
     void roleUserIdQueryExists() throws IOException {
-        String mapper = Files.readString(SRC.resolve("sys/mapper/RoleMapper.java"), StandardCharsets.UTF_8);
+        String mapper = code(Files.readString(SRC.resolve("sys/mapper/RoleMapper.java"), StandardCharsets.UTF_8));
+        assertTrue(mapper.contains("interface RoleMapper"), "活性断言：RoleMapper 源码未读到");
         assertTrue(mapper.contains("queryUserIdsByRid"), "缺少按角色查用户的 Mapper 方法");
-        String src = Files.readString(SRC.resolve("sys/service/SessionRevocationSupport.java"), StandardCharsets.UTF_8);
+        String src = code(Files.readString(SRC.resolve("sys/service/SessionRevocationSupport.java"), StandardCharsets.UTF_8));
+        assertTrue(src.contains("class SessionRevocationSupport"), "活性断言：SessionRevocationSupport 源码未读到");
         assertTrue(src.contains("revokeByRole"), "缺少角色级撤销入口");
+    }
+
+    /**
+     * C1：剥注释后的「只剩代码」文本，避免注释里的历史写法导致假绿/假红。
+     *
+     * <p>必须先屏蔽字符串/字符字面量再剥注释：本类扫描的 SaTokenConfigure 里
+     * 有 {@code "/\*.js"} 等静态资源模式，字面量内含 {@code /*}，朴素剥注释会吞掉真实代码。
+     * 代价是字面量内的文案（如「账号已停用」）只能对原始文本断言。
+     */
+    private static String code(String src) {
+        String masked = src.replaceAll("\"(?:\\\\.|[^\"\\\\])*\"", "\"\"")
+                .replaceAll("'(?:\\\\.|[^'\\\\])*'", "''");
+        String t = masked.replaceAll("(?s)/\\*.*?\\*/", "");
+        return t.replaceAll("(?m)//.*$", "");
     }
 
     private static int countOf(String text, String needle) {
