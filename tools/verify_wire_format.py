@@ -35,6 +35,63 @@ _MAPPING = re.compile(
     r'\s*public\s+([\w<>?, .\[\]]+?)\s+(\w+)\s*\(',
     re.M,
 )
+# R4 对账用：所有 @*Mapping 文本（含注释里的伪注解）与类级注解
+_MAP_TEXT = re.compile(r'@(?:Get|Post|Put|Delete|Request)Mapping\b')
+
+
+def blank_comments(s: str) -> str:
+    """把注释内容替换为等长空格（保留换行与偏移），便于位置级对账。"""
+    def blank(m: re.Match) -> str:
+        return re.sub(r'[^\n]', ' ', m.group(0))
+    s = re.sub(r'/\*.*?\*/', blank, s, flags=re.S)
+    s = re.sub(r'//[^\n]*', blank, s)
+    return s
+
+
+def annotation_census(root: str = SRC) -> dict:
+    """全量对账：源码里每个 @*Mapping 文本必须归入三类之一。
+
+    v1.8.83 复评 C2：报告初判「29 个跨行注解未被覆盖」经逐形态核对为误报——
+    实际是 27 个类级 @RequestMapping + 2 个 Javadoc 伪注解。本函数把该对账
+    关系固化成门禁：raw = comment + class_level + method_level + residual，
+    residual 必须为 0（例如跨行参数注解若真漏扫，会落入 residual 被拦下）。
+    """
+    total = in_comment = class_level = 0
+    method_positions: set[tuple[str, int]] = set()
+    method_count = 0
+    residual: list[str] = []
+    for dp, _, fns in os.walk(root):
+        for f in sorted(fns):
+            if not f.endswith('Controller.java'):
+                continue
+            p = os.path.join(dp, f)
+            s = open(p, encoding='utf-8', errors='ignore').read()
+            clean = blank_comments(s)
+            total += len(_MAP_TEXT.findall(s))
+            in_comment += len(_MAP_TEXT.findall(s)) - len(_MAP_TEXT.findall(clean))
+            # 方法级端点：复用现有扫描正则的位置
+            for m in _MAPPING.finditer(clean):
+                method_positions.add((f, m.start()))
+                method_count += 1
+            # 每个代码区 @*Mapping：方法级 / 类级 / 残差 三选一
+            for m in _MAP_TEXT.finditer(clean):
+                if (f, m.start()) in method_positions:
+                    continue
+                tail = clean[m.end():m.end() + 500]
+                # 跳过注解参数（含跨行）与后续单行注解，看是否落到 class 声明
+                probe = re.sub(r'^\s*\([^)]*\)', '', tail, flags=re.S)
+                probe = re.sub(r'^\s*@\w+[^\n]*\n', '', probe)
+                if re.match(r'\s*public\s+(?:class|interface|abstract\s+class)\b', probe):
+                    class_level += 1
+                else:
+                    line = clean[:m.start()].count('\n') + 1
+                    residual.append(f'{f}:L{line}')
+    return {
+        'total': total, 'in_comment': in_comment, 'class_level': class_level,
+        'method_count': method_count, 'residual': residual,
+    }
+
+
 # 响应体带 code（前端 request.ts 可统一按 code 判定成功/失败）
 _ENVELOPED = {'ResultObj', 'DataGridView', 'BatchSaveResult'}
 
@@ -70,10 +127,24 @@ def parse_manifest(text: str) -> dict[tuple[str, str, str], str]:
     return out
 
 
-def evaluate(entries: list[tuple[str, str, str]], manifest_text: str) -> list[str]:
+def evaluate(entries: list[tuple[str, str, str]], manifest_text: str,
+             census: dict | None = None) -> list[str]:
     problems: list[str] = []
     if len(entries) < 100:
         problems.append(f'R0 只解析出 {len(entries)} 个映射方法（<100），扫描器可能失效')
+    if census is not None:
+        # R4 全量对账：raw = 注释 + 类级 + 方法端点；三条扫描路径不得分歧
+        if census['residual']:
+            problems.append('R4 无法归类的 @*Mapping（疑似跨行注解漏扫）：'
+                            + ', '.join(census['residual'][:10]))
+        if census['method_count'] != len(entries):
+            problems.append(f'R4 两条扫描路径分歧：census 方法级 {census["method_count"]} '
+                            f'≠ scan 解析 {len(entries)}')
+        accounted = census['in_comment'] + census['class_level'] + census['method_count']
+        if accounted != census['total']:
+            problems.append(f'R4 对账不平：注释 {census["in_comment"]} + 类级 '
+                            f'{census["class_level"]} + 端点 {census["method_count"]} '
+                            f'≠ 原始 {census["total"]}')
     reg = parse_manifest(manifest_text)
     if len(reg) != len(entries):
         problems.append(f'R1 清单条目数 {len(reg)} ≠ 源码映射方法数 {len(entries)}')
@@ -135,7 +206,8 @@ def main(argv: list[str]) -> int:
     except OSError as exc:
         print(f'[wire-format] 清单读取失败：{exc}', file=sys.stderr)
         return 1
-    problems = evaluate(entries, text)
+    census = annotation_census()
+    problems = evaluate(entries, text, census)
     if problems:
         for p in problems[:20]:
             print('  - ' + p)
@@ -144,6 +216,9 @@ def main(argv: list[str]) -> int:
     n_plain = sum(1 for _, _, r in entries if shape(r) == 'plain')
     print(f'[wire-format] PASS：{len(entries)} 个端点全部登记；'
           f'信封 {len(entries) - n_plain} / 裸形态 {n_plain}（legacy 允许，新增须信封）')
+    print(f'[wire-format] R4 对账闭合：原始注解 {census["total"]} = '
+          f'注释 {census["in_comment"]} + 类级 {census["class_level"]} + '
+          f'方法端点 {census["method_count"]}，无法归类 0')
     return 0
 
 
@@ -166,13 +241,29 @@ def self_test() -> int:
             print(f'[self-test] 坏样本未被拦下：{label}', file=sys.stderr)
             return 1
         print(f'  [self-test] 命中 {label}')
+    # R4 坏样本：残差注解、两条扫描路径分歧、对账不平——证明 R4 非恒真
+    good = annotation_census()
+    r4_cases = [
+        ('R4 无法归类注解', dict(good, residual=['FakeController.java:L9'])),
+        ('R4 两路径分歧', dict(good, method_count=good['method_count'] - 1)),
+        ('R4 对账不平', dict(good, total=good['total'] + 1)),
+    ]
+    for label, c in r4_cases:
+        if not evaluate(entries, text, c):
+            print(f'[self-test] R4 坏样本未被拦下：{label}', file=sys.stderr)
+            return 1
+        print(f'  [self-test] 命中 {label}')
     # 反向断言：新增 code 信封端点并登记为 new 应 PASS（证明 R2 不是「一律禁止新增」）
     ok = evaluate(entries + [('FakeController.java', 'fake', 'ResultObj')],
                   text + '\nFakeController.java|fake|ResultObj|new\n')
     if ok:
         print('[self-test] 反向断言失败：合法新增信封端点被误拦')
         return 1
-    print(f'[wire-format] self-test PASS：{len(cases)} 个真坏样本全部 FAIL + 1 条反向断言通过')
+    if evaluate(entries, text, good):
+        print('[self-test] R4 反向断言失败：真实源码对账被误拦')
+        return 1
+    total_cases = len(cases) + len(r4_cases)
+    print(f'[wire-format] self-test PASS：{total_cases} 个真坏样本全部 FAIL + 2 条反向断言通过')
     return 0
 
 

@@ -106,6 +106,24 @@ jobs:
       - name: Wire format gate self-test
         run: python tools/verify_wire_format.py --self-test
 
+      - name: CVE watchlist gate
+        run: python tools/verify_cve_watchlist.py
+
+      - name: CVE watchlist gate self-test
+        run: python tools/verify_cve_watchlist.py --self-test
+
+      - name: Source-text assertion ratchet
+        run: python tools/verify_source_assertions.py
+
+      - name: Source-text assertion self-test
+        run: python tools/verify_source_assertions.py --self-test
+
+      - name: Frontend any-text ratchet
+        run: python tools/verify_any_text.py
+
+      - name: Frontend any-text self-test
+        run: python tools/verify_any_text.py --self-test
+
       - name: CI config gate
         run: python tools/verify_ci.py
 

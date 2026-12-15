@@ -1,0 +1,53 @@
+# God class 渐进拆分方案（P1 / B1，2026-12-14 复评）
+
+## 结论：本批只出方案，不动主源码
+
+复评识别 17 个 >350 行主源码。经逐类评估，**本批不执行任何主源码拆分**，原因四条，均为硬约束：
+
+1. **源码 ≠ 现场 jar 的 drift**：现场运行 v1.8.83 已发布 jar（`48349e97…`）。本轮用户只要求 P1–P3 优化，未要求重新打包换包。改主源码而不换包，会造成"仓库源码"与"现场运行版本"不一致，后续排查/回滚失去唯一真源。
+2. **缺乏覆盖率基线（P0 / A2 未做）**：JaCoCo 仅 `-Pcoverage` opt-in，默认无覆盖率数据。此时"913 个测试全绿"无法证明拆分未丢失未被测试覆盖的分支——拆分安全性不可证。
+3. **源码文本门禁锚定**：`RbacPercodeMapping.java` 被 `Nit2RbacSplitV1860Test`、`LedgerRebuildV1866StaticGateTest` 两个测试类直接读源码做结构断言，拆分即破坏门禁锚点（须同步改测试断言，属于削弱既有防回归网）。
+4. **核心写入风险**：`GoodsServiceImpl`（库存写入核心，`adjustStock` 4 个重载）、`TransferServiceImpl`、`OutboundServiceImpl`、`InportServiceImpl`、`StocktakingServiceImpl` 均含 `@Transactional` 与写库调用，是账本不变量（Σ=Σ=35488.3250）的直接守护者，机械拆分亦需逐方法等价审查。
+
+## 候选风险矩阵（17 类）
+
+| 行数 | 类 | @Transactional | 特征 | 拆分风险 |
+|---:|---|---:|---|---|
+| 525 | GoodsServiceImpl | 9 | 库存写入核心，adjustStock 4 重载 | **极高** |
+| 506 | TransferServiceImpl | 3 | 调拨执行 + 权限范围 + 预载余额 | 高 |
+| 503 | LedgerEventProjector | 0 | 账本投影纯计算，无写库 | 中（账本逻辑敏感） |
+| 477 | OutboundServiceImpl | 1 | 销售出库 + 导入替换 | 高 |
+| 459 | InportServiceImpl | 2 | 入库 + provider 预查 | 高 |
+| 438 | StocktakingServiceImpl | 2 | 盘点提交/审核/作废 | 高 |
+| 425 | RbacPercodeMapping | 0 | 纯静态数据构建，无状态 | 低，但**被 2 个源码断言门禁锚定** |
+| 422 | RequisitionServiceImpl | 2 | 领料单 + 部门权限 | 高 |
+| 414 | UserController | 0 | 用户管理入口 | 中 |
+| 399 | RbacCoverageRunner | 0 | RBAC 覆盖检查 | 中（安全门禁） |
+| 397 | ReportBuildSupport | 0 | 报表构建 | 低-中 |
+| 394 | GoodsController | 0 | 商品入口（被 C1 试点类断言） | 中 |
+| 393 | PurgeQuerySupport | 0 | 清理查询 | 低-中 |
+| 376 | OutboundController | 0 | 出库入口 | 中 |
+| 375 | ReportQuerySupport | 0 | 报表查询 | 低-中 |
+| 371 | SnapshotRestoreService | 0 | 快照恢复（2 处写库） | 高 |
+| 355 | GoodsMapper | 0 | Mapper 接口集合 | 低（接口拆分影响面广） |
+
+## 推荐拆分顺序（满足前置条件后执行）
+
+**前置条件（缺一不可）**：①A2 覆盖率基线就位（行/分支覆盖率可量化）；②拆分与换包在同一次发布闭环内完成，避免 drift；③每个类独立 PR + 全量测试 + 覆盖率对比（不得下降）。
+
+1. **第一批（低风险）**：`ReportBuildSupport`、`ReportQuerySupport`、`PurgeQuerySupport` — 提取纯查询/构建 helper 到同包 support，保留原方法薄委托。无事务、无写库，覆盖率对比最容易证明等价。
+2. **第二批（中风险）**：`UserController`、`OutboundController` — 按"查询方法组 / 写方法组"拆为两个协作者，Controller 保留端点签名（wire format 门禁不变）。
+3. **第三批（高风险，最后做）**：`GoodsServiceImpl`、`TransferServiceImpl` 等核心写入类 — 必须先补账本不变量的集成测试（Σ=Σ、水位 8900），再逐方法做"提取私有 helper → 行为等价对比 → 覆盖率对比"三步。
+4. **不拆分**：`RbacPercodeMapping`（源码断言锚定，拆分收益 < 门禁改写风险）；`GoodsMapper`（接口拆分的调用面改动远大于收益）。
+
+## 拆分手法（统一纪律）
+
+- **只做机械提取**：原方法体原样搬到新私有 helper / support 类，签名参数不变，调用处改为薄委托；不改任何业务逻辑、判断顺序、异常口径。
+- **断言先行**：每拆一个类，先跑 `mvn -o clean test` 全绿 + JaCoCo 覆盖率不低于拆分前；任一回退立即 `git restore` 该类。
+- **门禁同步**：若类被源码文本断言锚定（如 C1 基线 44 类），先在测试中确认锚点语义，拆分后断言仍成立；不成立则先改断言为语义化再拆。
+- **逐类提交**：一类一提交，便于二分回滚；禁止一次提交拆多个类。
+
+## 本批产出
+
+- 本方案文档（`tools/godclass_split_plan.md`）— 供 A2 覆盖率就位后按序执行。
+- **未改动任何主源码**，现场 jar 与仓库源码保持一致，零 drift。

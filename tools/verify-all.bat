@@ -38,11 +38,15 @@ if not defined JAVA_HOME (
 )
 
 REM ---- Maven -----------------------------------------------------------------
-set "MVN=%ROOT%\..\apache-maven-3.9.16\bin\mvn.cmd"
-if not exist "%MVN%" (
+REM Maven: discover any apache-maven-* dir (3.9.16 renamed to 3.9.9 on this host)
+set "MVN="
+for /d %%M in ("%ROOT%\..\apache-maven-*") do (
+  if exist "%%~M\bin\mvn.cmd" set "MVN=%%~M\bin\mvn.cmd"
+)
+if not defined MVN (
   where mvn >nul 2>&1
   if errorlevel 1 (
-    echo [ERROR] Maven not found. Expected "%MVN%" or "mvn" on PATH.
+    echo [ERROR] Maven not found. Expected any apache-maven-* dir or mvn on PATH.
     exit /b 1
   )
   set "MVN=mvn"
@@ -115,6 +119,24 @@ if errorlevel 1 (
   exit /b 1
 )
 echo [OK] Long-tx analyzer self-test passed (report-only analyzer at runtime).
+python "%ROOT%\tools\verify_cve_watchlist.py"
+if errorlevel 1 (
+  echo [FAIL] CVE watchlist gate failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] CVE watchlist gate passed.
+python "%ROOT%\tools\verify_source_assertions.py"
+if errorlevel 1 (
+  echo [FAIL] Source-text assertion ratchet failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Source-text assertion ratchet passed.
+python "%ROOT%\tools\verify_any_text.py"
+if errorlevel 1 (
+  echo [FAIL] Frontend any-text ratchet failed. Do NOT package.
+  exit /b 1
+)
+echo [OK] Frontend any-text ratchet passed.
 
 if /I "%~1"=="--with-package" (
   echo.

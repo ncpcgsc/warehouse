@@ -6,7 +6,8 @@
 
   R0 活性：dist 至少 50 个文件，入口 index.html 存在
   R1 总体积 <= 3,157,334 B（v1.8.83-fix 基线）
-  R2 单 chunk <= 1,200,000 B（当前最大 element-plus-vendor 1,096,375 B）
+  R2 单 chunk <= 1,100,000 B（2026-12-14 C3 收紧：实测最大 element-plus-vendor 1,071,461 B，
+      留约 28KB 余量；原 1.2MB 上限余量 129KB 过宽，增长不易暴露）
   R3 观测阈值：vite.config.ts 的 chunkSizeWarningLimit <= 500（禁止再调高静音）
   R4 入口 chunk 数量与已登记的 vendor 分包一致（manualChunks 不得被删）
 
@@ -25,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'warehouse-front', 'dist')
 VITE = os.path.join(ROOT, 'warehouse-front', 'vite.config.ts')
 BASE_TOTAL = 3_157_334
-BASE_MAX_CHUNK = 1_200_000
+BASE_MAX_CHUNK = 1_100_000  # C3 收紧（原 1_200_000）；实测最大 1_071_461
 MIN_FILES = 50
 VENDORS = ('echarts-vendor', 'element-plus-vendor', 'vue-vendor')
 

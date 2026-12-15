@@ -36,6 +36,12 @@ REQUIRED = [
     ('R13 前端产物同步', 'python tools/verify_static.py', '防 static 被清空后静默打出无前端 jar'),
     ('R14 前端体积棘轮', 'python tools/verify_bundle_size.py', '首屏体积债务不得增长/告警不得静音'),
     ('R15 长事务分析自测', 'python tools/analyze_long_tx.py --self-test', '现场日志解析口径活性（不依赖现场数据）'),
+    ('R16 CVE 名单门禁', 'python tools/verify_cve_watchlist.py', '离线已知漏洞拦截网'),
+    ('R17 CVE 名单自测', 'python tools/verify_cve_watchlist.py --self-test', '负向断言需配活性断言'),
+    ('R18 源码断言棘轮', 'python tools/verify_source_assertions.py', '读源码测试类只减不增'),
+    ('R19 源码断言自测', 'python tools/verify_source_assertions.py --self-test', '负向断言需配活性断言'),
+    ('R20 any 文本棘轮', 'python tools/verify_any_text.py', '前端类型债务只减不增'),
+    ('R21 any 文本自测', 'python tools/verify_any_text.py --self-test', '负向断言需配活性断言'),
 ]
 FORBIDDEN = [
     ('F1 禁 CI 产出交付包', 'python tools/package.py', '发布闭环不在 CI'),
@@ -105,6 +111,9 @@ def self_test() -> int:
         ('删掉 lint 棘轮', ci.replace('python tools/verify_frontend_lint.py', 'echo skip'), pom),
         ('删掉体积棘轮', ci.replace('python tools/verify_bundle_size.py', 'echo skip'), pom),
         ('删掉长事务分析自测', ci.replace('python tools/analyze_long_tx.py --self-test', 'echo skip'), pom),
+        ('删掉 CVE 名单门禁', ci.replace('python tools/verify_cve_watchlist.py', 'echo skip'), pom),
+        ('删掉源码断言棘轮', ci.replace('python tools/verify_source_assertions.py', 'echo skip'), pom),
+        ('删掉 any 文本棘轮', ci.replace('python tools/verify_any_text.py', 'echo skip'), pom),
         ('CI 里打包', ci.replace('      - uses: actions/checkout@v4',
                                  '      - uses: actions/checkout@v4\n      - name: bad\n        run: python tools/package.py'), pom),
         ('测试库指生产', ci.replace('TEST_DB_NAME: warehouse_test', 'TEST_DB_NAME: warehouse\n'), pom),
