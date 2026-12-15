@@ -48,13 +48,14 @@ import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { exportDeptOutboundSummary } from '@/api/report'
+import type { PivotExportParams, PivotSummaryRow, PivotSummaryResponse, PivotSummaryMethodParam } from '@/types/report'
 import { downloadExcelBlob, excelDateTag } from '@/utils/download'
 import { useECharts, buildBarOption, CHART_COLORS } from '@/composables/useECharts'
 
 const { chartRef, setOption, showLoading, hideLoading } = useECharts()
 
 const loading = ref(false)
-const rows = ref<any[]>([])
+const rows = ref<PivotSummaryRow[]>([])
 const selectedYear = ref<string>(String(new Date().getFullYear()))
 const selectedMonth = ref<string>('')
 const yearOptions = ref<string[]>([])
@@ -69,8 +70,8 @@ const buildYearOptions = () => {
 const renderChart = () => {
   const labels: string[] = []
   for (let m = 1; m <= 12; m++) labels.push(m + '月')
-  const monthlyTotals = new Array(12).fill(0)
-  rows.value.forEach((row: any) => {
+  const monthlyTotals = new Array<number>(12).fill(0)
+  rows.value.forEach((row) => {
     for (let m = 0; m < 12; m++) {
       monthlyTotals[m] += Number(row.monthly[m] || 0)
     }
@@ -82,9 +83,10 @@ const loadData = async () => {
   loading.value = true
   showLoading()
   try {
-    const params: any = { year: selectedYear.value }
+    const params: PivotExportParams = { year: selectedYear.value }
     if (selectedMonth.value) params.month = selectedMonth.value
-    const res: any = await request.get('/report/deptOutboundSummary', { params })
+    // 拦截器直接返回业务体而非 AxiosResponse，故此处做一次显式窄化（无 any）
+    const res = await request.get('/report/deptOutboundSummary', { params }) as unknown as PivotSummaryResponse
     rows.value = res.rows || []
     renderChart()
   } catch {
@@ -96,16 +98,16 @@ const loadData = async () => {
   }
 }
 
-const getSummary = (param: any) => {
+const getSummary = (param: PivotSummaryMethodParam) => {
   const { columns, data } = param
   const sums: string[] = []
-  columns.forEach((_col: any, index: number) => {
+  columns.forEach((_col, index: number) => {
     if (index === 0) { sums[index] = '合计'; return }
     if (index <= 12) {
-      const total = data.reduce((s: number, row: any) => s + Number(row.monthly[index - 1] || 0), 0)
+      const total = data.reduce((s: number, row) => s + Number(row.monthly[index - 1] || 0), 0)
       sums[index] = total.toFixed(3)
     } else if (index === 13) {
-      const total = data.reduce((s: number, row: any) => s + Number(row.totalAmount || 0), 0)
+      const total = data.reduce((s: number, row) => s + Number(row.totalAmount || 0), 0)
       sums[index] = total.toFixed(3)
     } else {
       sums[index] = ''
@@ -120,14 +122,14 @@ const handleExport = async () => {
   if (exporting.value) return
   exporting.value = true
   try {
-    const params: any = { year: selectedYear.value }
+    const params: PivotExportParams = { year: selectedYear.value }
     if (selectedMonth.value) params.month = selectedMonth.value
-    const blob: any = await exportDeptOutboundSummary(params)
+    const blob = await exportDeptOutboundSummary(params) as unknown as Blob
     const tag = `${selectedYear.value}年${selectedMonth.value ? selectedMonth.value + '月' : '全年'}`
     downloadExcelBlob(blob, `部门出库汇总_${tag}_${excelDateTag()}.xlsx`)
     ElMessage.success('已导出部门出库汇总')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '导出失败，请重试')
+  } catch (e: unknown) {
+    ElMessage.error((e as { message?: string } | null)?.message || '导出失败，请重试')
   } finally {
     exporting.value = false
   }

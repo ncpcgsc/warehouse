@@ -43,3 +43,21 @@ export interface PivotExportParams {
 export interface InventoryReportExportParams {
   keyword?: string
 }
+
+/** B2（2026-12-15）：供应商采购 / 部门出库「主体 × 12 月」透视行，两个页面共用 */
+export interface PivotSummaryRow {
+  name: string
+  monthly: number[]
+  totalAmount: number
+}
+
+/** 透视汇总查询响应（后端 {rows: [...]}，失败路径页面自行置空） */
+export interface PivotSummaryResponse {
+  rows?: PivotSummaryRow[]
+}
+
+/** el-table summary-method 入参：仅使用 columns 与 data 两列 */
+export interface PivotSummaryMethodParam {
+  columns: unknown[]
+  data: PivotSummaryRow[]
+}

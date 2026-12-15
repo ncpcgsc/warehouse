@@ -2,7 +2,8 @@
 """前端显式 any 文本口径棘轮（P1 / B2 补充门禁）。
 
 背景：`verify_frontend_lint.py` 已用 ESLint 口径锁 any ≤ 50（实测 50）。
-但评估报告用的是**文本口径**（`: any` / `as any` / `any[]` / `<any>`，实测 462），
+但评估报告用的是**文本口径**（`: any` / `as any` / `any[]` / `<any>`，2026-12-14 实测 462，
+2026-12-15 B2 首轮收敛后 440），
 两种口径统计范围不同——ESLint 只覆盖被 lint 的规则命中，文本口径能捕获
 模板内/内联表达式等 lint 未覆盖处。本门禁把文本口径也锁进棘轮，**只减不增**。
 
@@ -22,7 +23,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONT_SRC = os.path.join(ROOT, 'warehouse-front', 'src')
-BASE_ANY_TEXT = 462  # 2026-12-14 实测（排除注释），只读基线
+BASE_ANY_TEXT = 440  # B2 首轮收敛后实测（2026-12-15）：462 → 440，两页各 11 处 any 改为共享类型；证据见下方注释
+# 收紧依据：commit 待生成 —— purchase-summary/index.vue 与 stockout-summary/index.vue
+# 均将 rows/params/res/blob/catch/summary 回调的 11 处 any 替换为 types/report.d.ts 的
+# PivotSummaryRow / PivotSummaryResponse / PivotSummaryMethodParam / PivotExportParams；
+# vue-tsc -b、vite build、vitest 79/79 全通过。降基线属棘轮允许的改善方向。
 MIN_FILES = 100      # 活性：至少扫描这么多 ts/vue 文件
 
 _ANY_RE = re.compile(r':\s*any\b|\bas\s+any\b|\bany\s*\[\s*\]|<any>')
