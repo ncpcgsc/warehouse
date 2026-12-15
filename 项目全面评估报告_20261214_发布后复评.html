@@ -151,7 +151,9 @@
   <tr><td>D1</td><td class="grade-c">决策卡片</td><td>七项业务口径整理为 <code>tools/business_decision_cards.md</code>（现状/风险/选项/建议/需业务回答）。<b>未改任何业务口径</b>，等明确拍板。</td></tr>
   <tr><td>D2</td><td class="grade-a">已清理</td><td>25 个孤儿 <code>.pyc</code>（全部无对应源码、git 未跟踪）分 3 批移入回收站，残留 0、git <code> D</code>=0，可还原。</td></tr>
 </table>
-<p style="font-size:12px;"><b>门禁接入：</b>CI 新增 8 步（4 门禁 + 4 self-test），CI 契约升至 <b>21 项必跑</b>；<code>verify-all.bat</code> 新增 3 道门禁。全门禁实跑 PASS，6 个 self-test 全 PASS。<b>后端全量测试结果见本轮验证日志 <code>_p1p3_tests.log</code>。</b></p>
+<p style="font-size:12px;"><b>门禁接入：</b>CI 新增 8 步（4 门禁 + 4 self-test），CI 契约升至 <b>21 项必跑</b>；<code>verify-all.bat</code> 新增 3 道门禁。全门禁实跑 PASS，6 个 self-test 全 PASS。<br />
+<b>测试验证：</b>生产库 3306 因 InnoDB redo 一致性错误不可用（未擅自 force_recovery），改用<b>完全隔离的临时库</b>（独立 datadir + 端口 3307）跑全量 913 用例：<b>904 PASS / 9 FAIL</b>。9 个失败经逐条核实<b>全部是测试夹具数据缺失</b>（中心仓 999999 无库存行、缺"期初"供应商、商品 2 部门结存不足），与代码改动无关；C1 试点 <code>GoodsControllerImageBoundaryV1872Test</code> 单独 2/2 PASS，pre-commit 的 8 个静态门禁测试全 PASS（提交 <code>f05e921</code> 已通过 hook）。<br />
+<b>环境发现：</b>现场 8081/8082 当前未监听、3306 mariadbd 因 redo 错误无法启动——已超出本轮范围，未擅自处置生产库，需运维按 12-10 沉淀流程单独处理。</p>
 
 <div class="foot">
   <b>取证声明：</b>本报告所有数字均来自 2026-12-14 对恢复后代码库的只读回读与门禁实跑；对"空 catch 125""循环内 N+1 10 处"等初判数字做了二次复核并剔除误报（实际为 0）；C2 的"29 个 wire 盲区"亦经复核为误报并转为 R4 对账门禁。<br />
