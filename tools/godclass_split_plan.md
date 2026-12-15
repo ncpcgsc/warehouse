@@ -51,3 +51,19 @@
 
 - 本方案文档（`tools/godclass_split_plan.md`）— 供 A2 覆盖率就位后按序执行。
 - **未改动任何主源码**，现场 jar 与仓库源码保持一致，零 drift。
+
+---
+
+## B1 执行记录（2026-12-15，A2 就位后）
+
+**前置**：A2 覆盖率基线已就位（`tools/coverage_baseline.md`，行 48.77 / 分支 38.99 / 方法 55.96）；`tools/verify_coverage.py` 棘轮门禁 PASS。
+**验证口径**：每次拆分均在 3307 隔离库运行 `mvn -o -B -Pcoverage test -Dmaven.test.failure.ignore=true` → 913 用例（与基线同样的 6F+3E 已知夹具缺失，失败集合逐条比对一致）+ `verify_coverage.py` 不降；提交前 pre-commit 静态门禁 OK。
+
+| 提交 | 动作 | 结果 |
+|---|---|---|
+| `96d7860` | `ReportBuildSupport` → 新建 `ReportPivotSupport`（396→320 行） | 行 48.79% / 分支 38.99% / 方法 56.02% |
+| `7ef9d6e` | `ReportQuerySupport.monthlySummary` 计算核心 → `ReportMonthlySummarySupport`（374→301 行） | 行 48.79% / 分支 38.99% / 方法 56.06%，类 190 |
+
+**未拆 `PurgeQuerySupport`（决策：不拆）**：该类被 3 组源码断言锚定——`PurgeQueryWhitelistV1874Test.GATE-01` 要求 `long countWhere(` 留在原文件且白名单校验出现在 `queryForObject` 之前；`Nit2PurgeSplitV1860Test` 要求原文件含 `SELECT COUNT(*)` 且不得含 `DELETE FROM` 等写操作；白名单静态入口 `isAllowedWhere` 被同包测试直接调用。拆分须先改写/削弱既有安全门禁，收益小于风险，维持原状。
+
+**drift 说明**：B1 已改主源码但现场仍运行 v1.8.83 已发布 jar（`48349e97…`）；本轮不换包，后续发布闭环须把这两处拆分一并纳入，避免仓库源码与现场版本长期分歧。
