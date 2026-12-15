@@ -3,7 +3,7 @@
 
 背景：`verify_frontend_lint.py` 已用 ESLint 口径锁 any ≤ 50（实测 50）。
 但评估报告用的是**文本口径**（`: any` / `as any` / `any[]` / `<any>`，2026-12-14 实测 462，
-2026-12-15 B2 首轮收敛后 440），
+2026-12-15 B2 两轮收敛后 407），
 两种口径统计范围不同——ESLint 只覆盖被 lint 的规则命中，文本口径能捕获
 模板内/内联表达式等 lint 未覆盖处。本门禁把文本口径也锁进棘轮，**只减不增**。
 
@@ -23,11 +23,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONT_SRC = os.path.join(ROOT, 'warehouse-front', 'src')
-BASE_ANY_TEXT = 440  # B2 首轮收敛后实测（2026-12-15）：462 → 440，两页各 11 处 any 改为共享类型；证据见下方注释
-# 收紧依据：commit 待生成 —— purchase-summary/index.vue 与 stockout-summary/index.vue
-# 均将 rows/params/res/blob/catch/summary 回调的 11 处 any 替换为 types/report.d.ts 的
-# PivotSummaryRow / PivotSummaryResponse / PivotSummaryMethodParam / PivotExportParams；
-# vue-tsc -b、vite build、vitest 79/79 全通过。降基线属棘轮允许的改善方向。
+BASE_ANY_TEXT = 407  # B2 第二批收敛后实测（2026-12-15）：462 → 440 → 407；证据见下方注释
+# 收紧依据 1（ccb1bf3）：purchase-summary / stockout-summary 各 11 处 → Pivot 系列共享类型。
+# 收紧依据 2（本提交）：monthly-summary 17 处 → MonthlySummary 系列类型；
+# unified-query 16 处 → UnifiedFlow 系列类型 + 局部 SelectOption 接口 + ECharts formatter 用 unknown 窄化。
+# 两批均通过 vue-tsc -b、vite build（独立输出目录，不触碰现场 dist）、vitest 79/79。
+# 降基线属棘轮允许的改善方向。
 MIN_FILES = 100      # 活性：至少扫描这么多 ts/vue 文件
 
 _ANY_RE = re.compile(r':\s*any\b|\bas\s+any\b|\bany\s*\[\s*\]|<any>')

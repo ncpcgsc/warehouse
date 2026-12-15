@@ -61,3 +61,52 @@ export interface PivotSummaryMethodParam {
   columns: unknown[]
   data: PivotSummaryRow[]
 }
+
+/** B2：月度金额汇总行（后端 data 数组，含期初行） */
+export interface MonthlySummaryRow {
+  year: string
+  month: string
+  yearMonth: string
+  purchaseAmount?: number | string
+  outboundAmount?: number | string
+  inventoryAmount?: number | string
+  opening?: boolean
+}
+
+/** 月度金额汇总响应（合计字段由后端给出，页面不自行累加库存列） */
+export interface MonthlySummaryResponse {
+  data?: MonthlySummaryRow[]
+  totalPurchase?: number
+  totalOutbound?: number
+  totalInventory?: number
+}
+
+/** 月度汇总 el-table summary-method 入参 */
+export interface MonthlySummaryMethodParam {
+  columns: Array<{ property?: string }>
+  data: MonthlySummaryRow[]
+}
+
+/** B2：统一万能查询流水行 */
+export interface UnifiedFlowRow {
+  type: string
+  billId?: string
+  billTime?: string
+  goodsName?: string
+  partyName?: string
+  number?: number | string
+  amount?: number | string
+  operatePerson?: string
+}
+
+/** 统一万能查询响应（DataGridView：data + count） */
+export interface UnifiedFlowResponse {
+  data?: UnifiedFlowRow[]
+  count?: number
+}
+
+/** 统一查询 el-table summary-method 入参 */
+export interface UnifiedFlowSummaryParam {
+  columns: Array<{ property?: string }>
+  data: UnifiedFlowRow[]
+}

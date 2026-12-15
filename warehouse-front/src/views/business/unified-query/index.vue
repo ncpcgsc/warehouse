@@ -136,12 +136,19 @@ import { unifiedQuery } from '@/api/report'
 import { loadAllGoodsForSelect } from '@/api/goods'
 import { loadAllProviderForSelect } from '@/api/provider'
 import { loadAllCustomerForSelect } from '@/api/customer'
+import type { UnifiedQueryParams, UnifiedFlowRow, UnifiedFlowResponse, UnifiedFlowSummaryParam } from '@/types/report'
 import { useECharts, CHART_COLORS } from '@/composables/useECharts'
+
+// B2：三个下拉选项仅用 id + 名称，局部接口即可完整描述（无 any）
+interface GoodsOption { id: number; goodsname: string }
+interface ProviderOption { id: number; providername: string }
+interface CustomerOption { id: number; customername: string }
+interface OptionResponse<T> { data?: T[] }
 
 const { chartRef, setOption, showLoading, hideLoading } = useECharts()
 
 const loading = ref(false)
-const tableData = ref<any[]>([])
+const tableData = ref<UnifiedFlowRow[]>([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(10)
@@ -154,30 +161,31 @@ const searchForm = reactive({
   dateRange: null as string[] | null
 })
 
-const goodsOptions = ref<any[]>([])
-const providerOptions = ref<any[]>([])
-const customerOptions = ref<any[]>([])
+const goodsOptions = ref<GoodsOption[]>([])
+const providerOptions = ref<ProviderOption[]>([])
+const customerOptions = ref<CustomerOption[]>([])
 
 // 本页统计
 const inCount = computed(() => tableData.value.filter((r) => r.type === '入库').length)
 const outCount = computed(() => tableData.value.filter((r) => r.type === '出库').length)
 const pageAmount = computed(() =>
-  tableData.value.reduce((sum: number, r: any) => sum + Number(r.amount || 0), 0)
+  tableData.value.reduce((sum: number, r) => sum + Number(r.amount || 0), 0)
 )
 
-const renderChart = (rows: any[]) => {
+const renderChart = (rows: UnifiedFlowRow[]) => {
   const inAmount = rows
     .filter((r) => r.type === '入库')
-    .reduce((s: number, r: any) => s + Number(r.amount || 0), 0)
+    .reduce((s: number, r) => s + Number(r.amount || 0), 0)
   const outAmount = rows
     .filter((r) => r.type === '出库')
-    .reduce((s: number, r: any) => s + Number(r.amount || 0), 0)
+    .reduce((s: number, r) => s + Number(r.amount || 0), 0)
   setOption({
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
-      formatter: (params: any) => {
-        const p = params[0]
+      // ECharts 的 formatter 入参可能是对象或数组，此处按已知的数组形态窄化（无 any）
+      formatter: (params: unknown) => {
+        const p = (params as Array<{ name: string; value: number | string }>)[0]
         return `${p.name}<br/>金额：<b>¥${Number(p.value).toLocaleString()}</b>`
       }
     },
@@ -202,7 +210,7 @@ const renderChart = (rows: any[]) => {
 
 const handleQuery = async () => {
   loading.value = true
-  const params: any = { page: page.value, limit: pageSize.value }
+  const params: UnifiedQueryParams = { page: page.value, limit: pageSize.value }
   if (searchForm.goodsid) params.goodsid = searchForm.goodsid
   if (searchForm.providerid) params.providerid = searchForm.providerid
   if (searchForm.customerid) params.customerid = searchForm.customerid
@@ -217,7 +225,7 @@ const handleQuery = async () => {
     const [res, allRes] = (await Promise.all([
       unifiedQuery(params),
       unifiedQuery({ ...params, page: 1, limit: 100000 })
-    ])) as [any, any]
+    ])) as unknown as [UnifiedFlowResponse, UnifiedFlowResponse]
     tableData.value = res.data || []
     total.value = res.count || 0
     renderChart(allRes.data || [])
@@ -241,16 +249,17 @@ const handleReset = () => {
   handleQuery()
 }
 
-const getSummary = (param: any) => {
+const getSummary = (param: UnifiedFlowSummaryParam) => {
   const { columns, data } = param
   const sums: string[] = []
-  columns.forEach((col: any, index: number) => {
+  columns.forEach((col, index: number) => {
     if (index === 0) {
       sums[index] = '本页合计'
       return
     }
-    if (col.property === 'number' || col.property === 'amount') {
-      const total = data.reduce((s: number, row: any) => s + Number(row[col.property] || 0), 0)
+    const prop = col.property
+    if (prop === 'number' || prop === 'amount') {
+      const total = data.reduce((s: number, row) => s + Number(row[prop] || 0), 0)
       sums[index] = col.property === 'amount' ? '¥ ' + total.toFixed(3) : total.toFixed(4)
     } else {
       sums[index] = ''
@@ -266,9 +275,9 @@ const loadOptions = async () => {
       loadAllProviderForSelect(),
       loadAllCustomerForSelect()
     ])
-    goodsOptions.value = (gRes as any).data || []
-    providerOptions.value = (pRes as any).data || []
-    customerOptions.value = (cRes as any).data || []
+    goodsOptions.value = (gRes as unknown as OptionResponse<GoodsOption>).data || []
+    providerOptions.value = (pRes as unknown as OptionResponse<ProviderOption>).data || []
+    customerOptions.value = (cRes as unknown as OptionResponse<CustomerOption>).data || []
   } catch {}
 }
 

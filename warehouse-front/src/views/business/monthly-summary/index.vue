@@ -62,13 +62,14 @@ import { ElMessage } from 'element-plus'
 import { Download } from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import { exportMonthlySummary } from '@/api/report'
+import type { MonthlySummaryExportParams, MonthlySummaryRow, MonthlySummaryResponse, MonthlySummaryMethodParam } from '@/types/report'
 import { downloadExcelBlob, excelDateTag } from '@/utils/download'
 import { useECharts, buildComboOption, CHART_COLORS } from '@/composables/useECharts'
 
 const { chartRef, setOption, showLoading, hideLoading } = useECharts()
 
 const loading = ref(false)
-const tableData = ref<any[]>([])
+const tableData = ref<MonthlySummaryRow[]>([])
 const summary = ref({ totalPurchase: 0, totalOutbound: 0, totalInventory: 0 })
 const selectedYear = ref<string>('')
 const yearOptions = ref<string[]>([])
@@ -77,21 +78,22 @@ const loadData = async () => {
   loading.value = true
   showLoading()
   try {
-    const params: any = {}
+    const params: MonthlySummaryExportParams = {}
     if (selectedYear.value) params.year = selectedYear.value
-    const res: any = await request.get('/report/monthlySummary', { params })
+    // 拦截器直接返回业务体而非 AxiosResponse，故此处做一次显式窄化（无 any）
+    const res = await request.get('/report/monthlySummary', { params }) as unknown as MonthlySummaryResponse
     tableData.value = res.data || []
     summary.value = { totalPurchase: res.totalPurchase || 0, totalOutbound: res.totalOutbound || 0, totalInventory: res.totalInventory || 0 }
     // 提取年份选项（排除期初行）
-    const years = new Set(tableData.value.filter((r: any) => r.yearMonth !== '期初').map((r: any) => r.year))
+    const years = new Set(tableData.value.filter((r) => r.yearMonth !== '期初').map((r) => r.year))
     yearOptions.value = Array.from(years).sort()
 
     // 渲染组合图：入库/出库金额（柱状）+ 库存金额（折线）——期初行不参与趋势图
-    const monthlyRows = tableData.value.filter((r: any) => r.yearMonth !== '期初')
-    const labels = monthlyRows.map((r: any) => r.yearMonth)
-    const purchaseData = monthlyRows.map((r: any) => Number(r.purchaseAmount) || 0)
-    const outboundData = monthlyRows.map((r: any) => Number(r.outboundAmount) || 0)
-    const stockData = monthlyRows.map((r: any) => Number(r.inventoryAmount) || 0)
+    const monthlyRows = tableData.value.filter((r) => r.yearMonth !== '期初')
+    const labels = monthlyRows.map((r) => r.yearMonth)
+    const purchaseData = monthlyRows.map((r) => Number(r.purchaseAmount) || 0)
+    const outboundData = monthlyRows.map((r) => Number(r.outboundAmount) || 0)
+    const stockData = monthlyRows.map((r) => Number(r.inventoryAmount) || 0)
     setOption(buildComboOption(labels, [
       { name: '入库金额', type: 'bar', data: purchaseData, color: CHART_COLORS.in },
       { name: '出库金额', type: 'bar', data: outboundData, color: CHART_COLORS.out },
@@ -106,13 +108,14 @@ const loadData = async () => {
   }
 }
 
-const getSummary = (param: any) => {
+const getSummary = (param: MonthlySummaryMethodParam) => {
   const { columns, data } = param
   const sums: string[] = []
-  columns.forEach((col: any, index: number) => {
+  columns.forEach((col, index: number) => {
     if (index === 0) { sums[index] = '合计'; return }
-    if (col.property === 'purchaseAmount' || col.property === 'outboundAmount') {
-      const total = data.reduce((sum: number, row: any) => sum + Number(row[col.property] || 0), 0)
+    const prop = col.property
+    if (prop === 'purchaseAmount' || prop === 'outboundAmount') {
+      const total = data.reduce((sum: number, row) => sum + Number(row[prop] || 0), 0)
       sums[index] = total.toFixed(3)
     } else if (index === 3) {
       // 库存金额是逐月累计值，合计=月末在库价值（等于 totalInventory），不能简单求和
@@ -125,7 +128,7 @@ const getSummary = (param: any) => {
 }
 
 // 期初行突出显示
-const rowClassName = ({ row }: { row: any }) => (row.yearMonth === '期初' ? 'opening-row' : '')
+const rowClassName = ({ row }: { row: MonthlySummaryRow }) => (row.yearMonth === '期初' ? 'opening-row' : '')
 
 // v1.8.57：按当前年度筛选导出同一张二维表（含合计行）
 const exporting = ref(false)
@@ -133,14 +136,14 @@ const handleExport = async () => {
   if (exporting.value) return
   exporting.value = true
   try {
-    const params: any = {}
+    const params: MonthlySummaryExportParams = {}
     if (selectedYear.value) params.year = selectedYear.value
-    const blob: any = await exportMonthlySummary(params)
+    const blob = await exportMonthlySummary(params) as unknown as Blob
     const tag = selectedYear.value ? `${selectedYear.value}年` : '全部年份'
     downloadExcelBlob(blob, `月度金额汇总_${tag}_${excelDateTag()}.xlsx`)
     ElMessage.success('已导出月度金额汇总')
-  } catch (e: any) {
-    ElMessage.error(e?.message || '导出失败，请重试')
+  } catch (e: unknown) {
+    ElMessage.error((e as { message?: string } | null)?.message || '导出失败，请重试')
   } finally {
     exporting.value = false
   }
