@@ -1,6 +1,10 @@
 <template>
   <el-container class="layout-container">
-    <el-aside :width="isCollapse ? 'var(--sidebar-collapsed-width)' : 'var(--sidebar-width)'" class="layout-aside">
+    <el-aside
+      :width="isCollapse ? 'var(--sidebar-collapsed-width)' : 'var(--sidebar-width)'"
+      class="layout-aside"
+      :class="{ 'aside-open': isMobile && !isCollapse }"
+    >
       <Sidebar :is-collapse="isCollapse" />
     </el-aside>
     <el-container class="layout-wrapper">
@@ -12,16 +16,36 @@
         <router-view />
       </el-main>
     </el-container>
+    <!-- UI 优化：窄屏抽屉遮罩，点击空白处收起侧栏 -->
+    <div v-if="isMobile && !isCollapse" class="mobile-drawer-mask" @click="isCollapse = true" />
   </el-container>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import Sidebar from './components/Sidebar.vue'
 import Header from './components/Header.vue'
 import TabsBar from './components/TabsBar.vue'
 
 const isCollapse = ref(localStorage.getItem('sidebar_collapsed') === 'true')
+
+// UI 优化：窄屏（< 900px）侧栏改为抽屉，默认收起；宽屏沿用用户历史折叠偏好。
+// 用 matchMedia 监听断点变化，进出窄屏时同步抽屉状态，纯展示层逻辑，不涉及业务数据。
+const MOBILE_QUERY = '(max-width: 900px)'
+const isMobile = ref(false)
+let mql: MediaQueryList | null = null
+const syncMobile = (matches: boolean) => {
+  isMobile.value = matches
+  if (matches) isCollapse.value = true // 进入窄屏收起抽屉
+}
+const onMediaChange = (e: MediaQueryListEvent) => syncMobile(e.matches)
+
+onMounted(() => {
+  mql = window.matchMedia(MOBILE_QUERY)
+  syncMobile(mql.matches)
+  mql.addEventListener('change', onMediaChange)
+})
+onBeforeUnmount(() => mql?.removeEventListener('change', onMediaChange))
 
 watch(isCollapse, (val) => {
   localStorage.setItem('sidebar_collapsed', String(val))
@@ -118,5 +142,60 @@ watch(isCollapse, (val) => {
 
 .layout-main::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.25);
+}
+
+/* ============================================
+   UI 优化：窄屏响应式（抽屉侧栏 + 主区自适应内边距）
+   桌面端保持原有 240px / 68px 行为不变，仅在 < 900px 生效。
+   ============================================ */
+.mobile-drawer-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 8; /* 低于侧栏(10)、高于主区，点击空白处收起抽屉 */
+  background: var(--bg-overlay);
+  animation: mask-fade-in 0.2s ease;
+}
+
+@keyframes mask-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 900px) {
+  .layout-aside {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100vh;
+    z-index: 10;
+    width: var(--sidebar-width) !important; /* 抽屉态始终展开宽度，忽略折叠 */
+    transform: translateX(-100%);
+    transition: transform var(--transition-base), box-shadow var(--transition-base);
+  }
+
+  .layout-aside.aside-open {
+    transform: translateX(0);
+    box-shadow: var(--shadow-xl);
+  }
+
+  .layout-main {
+    padding: var(--spacing-md);
+  }
+
+  .layout-header {
+    padding: 0 var(--spacing-md);
+  }
+
+  /* 窄屏下让主区占满，避免为固定定位的侧栏预留空间 */
+  .layout-wrapper {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .layout-main {
+    padding: var(--spacing-sm);
+  }
 }
 </style>

@@ -7,6 +7,7 @@
       </el-icon>
       <el-breadcrumb separator="/">
         <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
+        <el-breadcrumb-item v-if="parentTitle">{{ parentTitle }}</el-breadcrumb-item>
         <el-breadcrumb-item v-if="route.meta.title">{{ route.meta.title }}</el-breadcrumb-item>
       </el-breadcrumb>
     </div>
@@ -45,6 +46,7 @@ import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getImageUrl } from '@/api/file'
+import type { TreeNode } from '@/types/api'
 
 defineProps<{ isCollapse: boolean }>()
 defineEmits(['toggleCollapse'])
@@ -56,6 +58,25 @@ const authStore = useAuthStore()
 const userAvatar = computed(() => {
   const imgpath = authStore.user?.imgpath
   return imgpath ? getImageUrl(imgpath) : ''
+})
+
+// UI 优化：从菜单树反查当前路由所属的父级分组，面包屑补上「分组」一层，
+// 缩短认知路径。查找失败时优雅降级为不显示（不影响原两级面包屑）。
+const parentTitle = computed<string | undefined>(() => {
+  const menus = authStore.menus
+  if (!Array.isArray(menus)) return undefined
+  const path = route.path
+  const find = (nodes: TreeNode[], parent?: string): string | undefined => {
+    for (const node of nodes) {
+      if (node.href === path) return parent
+      if (node.children?.length) {
+        const hit = find(node.children, node.title)
+        if (hit) return hit
+      }
+    }
+    return undefined
+  }
+  return find(menus)
 })
 
 const handleCommand = async (command: string) => {

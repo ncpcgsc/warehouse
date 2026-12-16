@@ -12,8 +12,24 @@
       @selection-change="handleSelectionChange"
       class="data-table"
       style="width: 100%"
+      empty-text=" "
     >
       <slot />
+      <!-- UI 优化：统一空状态反馈（图标 + 主文案 + 引导副文案），覆盖全部复用本组件的列表页 -->
+      <template #empty>
+        <div class="table-empty-state">
+          <div class="empty-illustration">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="9" y1="13" x2="15" y2="13" />
+              <line x1="9" y1="17" x2="13" y2="17" />
+            </svg>
+          </div>
+          <p class="empty-title">暂无数据</p>
+          <p class="empty-hint">试试调整筛选条件，或新增一条记录</p>
+        </div>
+      </template>
     </el-table>
     <div class="table-pagination">
       <el-pagination
@@ -195,21 +211,43 @@ defineExpose({ reload, loadData, selectedRows, pagination })
   justify-content: center;
 }
 
-:deep(.el-table__empty-text) {
-  color: var(--text-secondary);
-  font-size: var(--font-size-base);
+/* UI 优化：完整空状态（覆盖所有复用本组件的列表页） */
+.table-empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--spacing-sm);
-}
+  justify-content: center;
+  padding: var(--spacing-lg) 0;
+  animation: fadeInUp 0.35s ease;
 
-:deep(.el-table__empty-text::before) {
-  content: '';
-  width: 48px;
-  height: 48px;
-  background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.1) 0%, rgba(var(--primary-rgb), 0.05) 100%);
-  border-radius: 50%;
-  margin-bottom: var(--spacing-xs);
+  .empty-illustration {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, rgba(var(--primary-rgb), 0.1) 0%, rgba(var(--primary-rgb), 0.04) 100%);
+    color: var(--primary-light);
+    margin-bottom: var(--spacing-md);
+
+    svg {
+      width: 32px;
+      height: 32px;
+    }
+  }
+
+  .empty-title {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-regular);
+    margin: 0 0 var(--spacing-xs);
+  }
+
+  .empty-hint {
+    font-size: var(--font-size-sm);
+    color: var(--text-placeholder);
+    margin: 0;
+  }
 }
 </style>
