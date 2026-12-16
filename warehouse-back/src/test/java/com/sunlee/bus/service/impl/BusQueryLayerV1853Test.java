@@ -240,7 +240,8 @@ class BusQueryLayerV1853Test {
         assertTrue(inport.contains("new QueryWrapper"), "进货导出仍自行拼条件");
         assertTrue(inport.contains("inportService.list(queryWrapper)"));
 
-        String outbound = methodBody("bus/controller/OutboundController.java", "public void exportSales(");
+        // 阶段 4（God class 拆分）：出库导出两方法已机械搬移至 OutboundExportSupport，门禁随实现迁移
+        String outbound = methodBody("bus/support/OutboundExportSupport.java", "public void export(");
         assertTrue(outbound.contains("new QueryWrapper"), "出库导出仍自行拼条件");
         assertFalse(outbound.contains("deptid"), "导出条件与列表不同，禁止误加 deptid");
         assertTrue(outbound.contains("orderByDesc(\"salestime\")"));

@@ -17,6 +17,7 @@ import com.sunlee.sys.service.IDeptService;
 import com.sunlee.sys.service.IRoleService;
 import com.sunlee.sys.service.IUserService;
 import com.sunlee.sys.service.SessionRevocationSupport;
+import com.sunlee.sys.service.UserCredentialSupport;
 import com.sunlee.sys.vo.UserVo;
 import org.apache.commons.lang3.StringUtils;
 import cn.hutool.crypto.SecureUtil;
@@ -54,6 +55,10 @@ public class UserController {
     /** v1.8.73 / P1-3：用户管理动作成功后立即撤销目标会话 */
     @Autowired
     private SessionRevocationSupport sessionRevocationSupport;
+
+    /** 阶段 4：改密 / 个人资料修改抽到 UserCredentialSupport（Controller 只保留端点签名做薄委托） */
+    @Autowired
+    private UserCredentialSupport userCredentialSupport;
 
     /**
      * 取当前操作人标识（审计日志用），无登录态时兜底"未知用户"。
@@ -316,97 +321,19 @@ public class UserController {
         return ResultObj.DISPATCH_SUCCESS;
     }
 
-    /**
-     * 修改用户的密码
-     * @param oldPassword  用户的原密码
-     * @param newPwdOne     用户第一次输入的新密码
-     * @param newPwdTwo     用户第二次输入的新密码
-     * @return
-     */
     @RequestMapping("changePassword")
-    public ResultObj changePassword(String oldPassword,String newPwdOne,String newPwdTwo){
-        // v1.5.1: 入口判空——oldPassword/newPwdOne 为 null 时会在哈希比较或 equals 处 NPE，
-        // 冒泡成"系统繁忙"；空密码本就应判为修改失败
-        if (StringUtils.isBlank(oldPassword) || StringUtils.isBlank(newPwdOne) || StringUtils.isBlank(newPwdTwo)) {
-            return ResultObj.UPDATE_ERROR;
-        }
-        //1.先通过session获得当前用户的ID
-        User user =WebUtils.currentUserOrNull();
-        if (user == null) {
-            return new ResultObj(-1, "会话已过期，请重新登录");
-        }
-        //2.将oldPassword与数据库中的密码对比（兼容旧 MD5 与新 PBKDF2）
-        Integer userId = user.getId();
-        User user1 = userService.getById(userId);
-        if (user1 == null) {
-            return new ResultObj(-1, "用户不存在");
-        }
-        String stored = user1.getPwd();
-        boolean oldMatch;
-        if (PasswordUtil.isLegacy(stored)) {
-            oldMatch = stored.equalsIgnoreCase(PasswordUtil.legacyMd5Hash(oldPassword, user1.getSalt(), Constast.HASHITERATIONS));
-        } else {
-            oldMatch = PasswordUtil.matches(oldPassword, stored);
-        }
-        if (oldMatch){
-            if (newPwdOne.equals(newPwdTwo)){
-                //3.生成新的密码（统一使用 PBKDF2）
-                user1.setPwd(PasswordUtil.hash(newPwdOne));
-                userService.updateById(user1);
-                // v1.8.73 / P1-3：本人改密后其它设备上的旧会话一并失效
-                if (sessionRevocationSupport != null) sessionRevocationSupport.revoke(userId);
-                return ResultObj.UPDATE_SUCCESS;
-            }else {
-                return ResultObj.UPDATE_ERROR;
-            }
-        }else {
-            return ResultObj.UPDATE_ERROR;
-        }
+    public ResultObj changePassword(String oldPassword, String newPwdOne, String newPwdTwo) {
+        return userCredentialSupport.changePassword(oldPassword, newPwdOne, newPwdTwo);
     }
 
-    /**
-     * 返回当前已登录的user
-     * @return
-     */
     @RequestMapping("getNowUser")
-    public User getNowUser(){
-        // 返回防御性副本：避免直接修改 Session 中共享的 User 对象（如清空密码）污染后续会话读取
-        User user = WebUtils.currentUserOrNull();
-        if (user == null) {
-            return null;
-        }
-        User copy = new User();
-        org.springframework.beans.BeanUtils.copyProperties(user, copy);
-        // 返回前清除敏感字段（密码哈希 / 盐）
-        copy.setPwd(null);
-        copy.setSalt(null);
-        return copy;
+    public User getNowUser() {
+        return userCredentialSupport.getNowUser();
     }
 
-
-    /**
-     * 修改用户
-     * @param userVo
-     * @return
-     */
     @PostMapping("updateUserInfo")
-    public ResultObj updateUserInfo(UserVo userVo){
-        // H-1：个人资料修改同样收敛 type/available —— 防越权提权（与 updateUser 口径一致）
-        User existing = (userVo != null && userVo.getId() != null) ? userService.getById(userVo.getId()) : null;
-        if (existing == null) {
-            return new ResultObj(Constast.ERROR, "用户不存在或ID为空");
-        }
-        userVo.setType(existing.getType());
-        userVo.setAvailable(existing.getAvailable());
-        userVo.setPwd(null);
-        // v1.8.72 / P1-1：头像重命名与旧头像删除下沉到 Service，提交后执行。
-        userService.updateUserInfo(userVo);
-        User user = WebUtils.currentUserOrNull();
-        if (user != null) {
-            user.setImgpath(userVo.getImgpath());
-            WebUtils.getSession().setAttribute("user", user);
-        }
-        return ResultObj.UPDATE_SUCCESS;
+    public ResultObj updateUserInfo(UserVo userVo) {
+        return userCredentialSupport.updateUserInfo(userVo);
     }
 
 }

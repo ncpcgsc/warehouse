@@ -10,6 +10,7 @@ import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.service.IOperationLogService;
 import com.sunlee.bus.service.IOutboundService;
 import com.sunlee.bus.support.NameFillSupport;
+import com.sunlee.bus.support.OutboundExportSupport;
 import com.sunlee.bus.support.OutboundImportSupport;
 import com.sunlee.bus.support.OutboundImportSupport.OutboundParseResult;
 import com.sunlee.bus.support.PriceResolver;
@@ -66,7 +67,7 @@ class OutboundControllerBehaviorTest {
     @Mock
     private IOutboundService outboundService;
     @Mock
-    private ICustomerService customerService;
+    private OutboundExportSupport outboundExportSupport;
     @Mock
     private IGoodsService goodsService;
     @Mock
@@ -275,54 +276,18 @@ class OutboundControllerBehaviorTest {
     }
 
     @Test
-    void exportSalesTemplate_writesNonEmptyExcel() throws Exception {
+    void exportSalesTemplate_delegatesToExportSupport() throws Exception {
         MockHttpServletResponse resp = new MockHttpServletResponse();
         controller.exportSalesTemplate(resp);
-        assertTrue(resp.getContentAsByteArray().length > 0);
+        verify(outboundExportSupport).writeTemplate(resp);
     }
 
     @Test
-    void exportSales_buildsRowsForMatchedCustomersAndGoods() throws Exception {
-        Outbound o1 = new Outbound();
-        o1.setCustomerid(1);
-        o1.setGoodsid(10);
-        o1.setNumber(new BigDecimal("3"));
-        o1.setSaleprice(new BigDecimal("2.5"));
-        o1.setPaytype("现金");
-        o1.setSalestime(new Date(1700000000000L));
-        o1.setRemark("r");
-        o1.setMonth("202611");
-        Outbound o2 = new Outbound();
-        o2.setCustomerid(99);
-        o2.setGoodsid(88);
-        when(outboundService.list(any(QueryWrapper.class))).thenReturn(List.of(o1, o2));
-        Customer c = new Customer();
-        c.setId(1);
-        c.setCustomername("南京一部");
-        when(customerService.listByIds(anyCollection())).thenReturn(List.of(c));
-        Goods g = new Goods();
-        g.setId(10);
-        g.setProductcode("P10");
-        g.setGoodsname("轴承");
-        g.setSize("6204");
-        when(goodsService.listByIds(anyCollection())).thenReturn(List.of(g));
-
+    void exportSales_delegatesToExportSupport() throws Exception {
         MockHttpServletResponse resp = new MockHttpServletResponse();
-        controller.exportSales(new OutboundVo(), resp);
-
-        assertTrue(resp.getContentAsByteArray().length > 0);
-    }
-
-    @Test
-    void exportSales_emptyListSkipsLookups() throws Exception {
-        when(outboundService.list(any(QueryWrapper.class))).thenReturn(List.of());
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        controller.exportSales(new OutboundVo(), resp);
-
-        assertTrue(resp.getContentAsByteArray().length > 0);
-        verify(customerService, never()).listByIds(anyCollection());
-        verify(goodsService, never()).listByIds(anyCollection());
+        OutboundVo vo = new OutboundVo();
+        controller.exportSales(vo, resp);
+        verify(outboundExportSupport).export(vo, resp);
     }
 
     @Test

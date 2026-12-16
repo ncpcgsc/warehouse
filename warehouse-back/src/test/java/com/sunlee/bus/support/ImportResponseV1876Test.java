@@ -2,7 +2,6 @@ package com.sunlee.bus.support;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sunlee.bus.controller.OutboundController;
-import com.sunlee.bus.service.ICustomerService;
 import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.service.IOperationLogService;
 import com.sunlee.bus.service.IOutboundService;
@@ -81,8 +80,8 @@ class ImportResponseV1876Test {
         OutboundController c = new OutboundController();
         ReflectionTestUtils.setField(c, "outboundImportSupport", support);
         ReflectionTestUtils.setField(c, "outboundService", mock(IOutboundService.class));
-        ReflectionTestUtils.setField(c, "customerService", mock(ICustomerService.class));
         ReflectionTestUtils.setField(c, "goodsService", mock(IGoodsService.class));
+        ReflectionTestUtils.setField(c, "outboundExportSupport", mock(OutboundExportSupport.class));
         ReflectionTestUtils.setField(c, "operationLogService", mock(IOperationLogService.class));
         return c;
     }

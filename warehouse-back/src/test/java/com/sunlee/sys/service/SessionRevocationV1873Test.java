@@ -99,8 +99,16 @@ class SessionRevocationV1873Test {
         assertTrue(userCtrl.contains("class UserController"), "活性断言：UserController 源码未读到");
         assertTrue(roleCtrl.contains("class RoleController"), "活性断言：RoleController 源码未读到");
 
-        assertEquals(4, countOf(userCtrl, "sessionRevocationSupport.revoke("),
-                "用户控制器应在删除/重置口令/改角色/改密四处撤销会话");
+        // 阶段 4：本人改密已搬至 UserCredentialSupport，四处撤销会话的合计口径不变（3+1=4）
+        String credSupport = code(Files.readString(SRC.resolve("sys/service/UserCredentialSupport.java"), StandardCharsets.UTF_8));
+        assertTrue(credSupport.contains("class UserCredentialSupport"), "活性断言：UserCredentialSupport 源码未读到");
+        assertEquals(3, countOf(userCtrl, "sessionRevocationSupport.revoke("),
+                "用户控制器应在删除/重置口令/改角色三处撤销会话");
+        assertEquals(1, countOf(credSupport, "sessionRevocationSupport.revoke("),
+                "改密支撑应在本人改密一处撤销会话");
+        assertEquals(4, countOf(userCtrl, "sessionRevocationSupport.revoke(")
+                        + countOf(credSupport, "sessionRevocationSupport.revoke("),
+                "删除/重置口令/改角色/改密四处合计撤销会话");
         assertEquals(2, countOf(roleCtrl, "sessionRevocationSupport.revokeByRole("),
                 "角色控制器应在停用角色/改角色权限两处撤销会话");
     }

@@ -13,6 +13,7 @@ import com.sunlee.sys.service.IDeptService;
 import com.sunlee.sys.service.IRoleService;
 import com.sunlee.sys.service.IUserService;
 import com.sunlee.sys.service.SessionRevocationSupport;
+import com.sunlee.sys.service.UserCredentialSupport;
 import com.sunlee.sys.vo.UserVo;
 import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.DisplayName;
@@ -61,6 +62,8 @@ class UserControllerBehaviorTest {
     private IRoleService roleService;
     @Mock
     private SessionRevocationSupport sessionRevocationSupport;
+    @Mock
+    private UserCredentialSupport userCredentialSupport;
 
     @InjectMocks
     private UserController controller;
@@ -306,107 +309,24 @@ class UserControllerBehaviorTest {
     }
 
     @Test
-    void changePassword_rejectsBlankInputs() {
-        assertSame(ResultObj.UPDATE_ERROR, controller.changePassword(null, "a", "a"));
-        assertSame(ResultObj.UPDATE_ERROR, controller.changePassword("old", " ", " "));
-        assertSame(ResultObj.UPDATE_ERROR, controller.changePassword("old", "a", ""));
+    void changePassword_delegatesToCredentialSupport() {
+        ResultObj expected = new ResultObj(Constast.OK, "ok");
+        when(userCredentialSupport.changePassword("o", "a", "a")).thenReturn(expected);
+        assertSame(expected, controller.changePassword("o", "a", "a"));
     }
 
     @Test
-    void changePassword_requiresLoginAndExistingUser() {
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(null);
-            assertEquals("会话已过期，请重新登录", controller.changePassword("old", "new", "new").getMsg());
-        }
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(user(1, "甲"));
-            when(userService.getById(1)).thenReturn(null);
-            assertEquals("用户不存在", controller.changePassword("old", "new", "new").getMsg());
-        }
+    void getNowUser_delegatesToCredentialSupport() {
+        User u = user(1, "甲");
+        when(userCredentialSupport.getNowUser()).thenReturn(u);
+        assertSame(u, controller.getNowUser());
     }
 
     @Test
-    void changePassword_rejectsWrongOldOrMismatchedNew() {
-        String stored = PasswordUtil.hash("RightOld1");
-        User dbUser = user(1, "甲");
-        dbUser.setPwd(stored);
-        when(userService.getById(1)).thenReturn(dbUser);
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(user(1, "甲"));
-            assertSame(ResultObj.UPDATE_ERROR, controller.changePassword("WrongOld", "a", "a"));
-            assertSame(ResultObj.UPDATE_ERROR, controller.changePassword("RightOld1", "a", "b"));
-        }
-        verify(userService, never()).updateById(any());
-    }
-
-    @Test
-    void changePassword_successRehashesAndRevokes() {
-        String stored = PasswordUtil.hash("RightOld1");
-        User dbUser = user(1, "甲");
-        dbUser.setPwd(stored);
-        when(userService.getById(1)).thenReturn(dbUser);
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(user(1, "甲"));
-
-            assertSame(ResultObj.UPDATE_SUCCESS, controller.changePassword("RightOld1", "NewPass1", "NewPass1"));
-        }
-        assertNotEquals(stored, dbUser.getPwd());
-        verify(userService).updateById(dbUser);
-        verify(sessionRevocationSupport).revoke(1);
-    }
-
-    @Test
-    void getNowUser_returnsDefensiveCopyWithoutSecrets() {
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(null);
-            assertNull(controller.getNowUser());
-        }
-        User sessionUser = user(1, "甲");
-        sessionUser.setPwd("hash");
-        sessionUser.setSalt("salt");
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            web.when(WebUtils::currentUserOrNull).thenReturn(sessionUser);
-            User copy = controller.getNowUser();
-
-            assertNotNull(copy);
-            assertNull(copy.getPwd());
-            assertNull(copy.getSalt());
-            assertEquals("hash", sessionUser.getPwd(), "不得清空会话中共享对象的密码字段");
-        }
-    }
-
-    @Test
-    void updateUserInfo_rejectsMissing_andForcesFieldsOnSuccess() {
-        UserVo ghost = new UserVo();
-        ghost.setId(99);
-        assertEquals("用户不存在或ID为空", controller.updateUserInfo(ghost).getMsg());
-        assertEquals("用户不存在或ID为空", controller.updateUserInfo(new UserVo()).getMsg());
-
-        User existing = user(7, "甲");
-        existing.setType(Constast.USER_TYPE_NORMAL);
-        existing.setAvailable(Constast.AVAILABLE_TRUE);
-        when(userService.getById(7)).thenReturn(existing);
+    void updateUserInfo_delegatesToCredentialSupport() {
         UserVo vo = new UserVo();
-        vo.setId(7);
-        vo.setType(Constast.USER_TYPE_SUPER);
-        vo.setAvailable(Constast.AVAILABLE_FALSE);
-        vo.setPwd("hacked");
-        vo.setImgpath("/img/a.png");
-
-        try (MockedStatic<WebUtils> web = mockStatic(WebUtils.class)) {
-            User sessionUser = user(7, "甲");
-            HttpSession session = mock(HttpSession.class);
-            web.when(WebUtils::currentUserOrNull).thenReturn(sessionUser);
-            web.when(WebUtils::getSession).thenReturn(session);
-
-            assertSame(ResultObj.UPDATE_SUCCESS, controller.updateUserInfo(vo));
-
-            assertEquals(Constast.USER_TYPE_NORMAL, vo.getType());
-            assertEquals(Constast.AVAILABLE_TRUE, vo.getAvailable());
-            assertNull(vo.getPwd());
-            assertEquals("/img/a.png", sessionUser.getImgpath());
-            verify(userService).updateUserInfo(vo);
-            verify(session).setAttribute("user", sessionUser);
-        }
+        when(userCredentialSupport.updateUserInfo(vo)).thenReturn(ResultObj.UPDATE_SUCCESS);
+        assertSame(ResultObj.UPDATE_SUCCESS, controller.updateUserInfo(vo));
+        verify(userCredentialSupport).updateUserInfo(vo);
     }
 }
