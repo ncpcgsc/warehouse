@@ -67,3 +67,30 @@
 **未拆 `PurgeQuerySupport`（决策：不拆）**：该类被 3 组源码断言锚定——`PurgeQueryWhitelistV1874Test.GATE-01` 要求 `long countWhere(` 留在原文件且白名单校验出现在 `queryForObject` 之前；`Nit2PurgeSplitV1860Test` 要求原文件含 `SELECT COUNT(*)` 且不得含 `DELETE FROM` 等写操作；白名单静态入口 `isAllowedWhere` 被同包测试直接调用。拆分须先改写/削弱既有安全门禁，收益小于风险，维持原状。
 
 **drift 说明**：B1 已改主源码但现场仍运行 v1.8.83 已发布 jar（`48349e97…`）；本轮不换包，后续发布闭环须把这两处拆分一并纳入，避免仓库源码与现场版本长期分歧。
+
+---
+
+## B2 执行记录（2026-12-16，阶段 4：UserController / OutboundController）
+
+**前置**：阶段 1 覆盖率基线已就位（行 56.59 / 分支 45.32 / 方法 63.34，1027 用例，13 个 Controller 行为直连单测），满足「拆分前后覆盖率可量化对比」。
+**验证口径**：3307 隔离库 `mvn -o -B -Pcoverage test -Dmaven.test.failure.ignore=true` → **1032 用例**，失败集合与基线逐条一致（12 条夹具/缺失 `dist-package` 环境噪声），**新增失败 0**；`verify_coverage.py` PASS：行 56.64% / 分支 45.32% / 方法 63.57%（三项均不降）。
+
+| 提交 | 动作 | 行数 | 结果 |
+|---|---|---|---|
+| `b400696` | `OutboundController.exportSalesTemplate/exportSales` → 新建 `bus.support.OutboundExportSupport`（`writeTemplate`/`export`，逐字搬运） | 375→326 | 覆盖率 56.64 / 45.32 / 63.57 |
+| `b400696` | `UserController.changePassword/updateUserInfo/getNowUser` → 新建 `sys.service.UserCredentialSupport` | 413→340 | 同上 |
+
+**端点签名零变更**：`verify_wire_format.py` PASS（170 端点登记数、信封 135 / 裸形态 35 不变）；`verify_source_assertions.py` PASS（44 类基线不变）。
+
+**测试调整（断言随实现迁移，语义不弱化）**：
+
+- `OutboundControllerBehaviorTest`（20）、`UserControllerBehaviorTest`（20）：原细节用例改为委托断言（`verify(xxxSupport).method(...)`）；原细节用例逐条平移至新建 `OutboundExportSupportTest`（3）与 `UserCredentialSupportTest`（6）。
+- `ImportResponseV1876Test`：删除对已移除字段 `customerService` 的反射注入（改为注入 `outboundExportSupport` 空 mock），9 用例仍全绿。
+- `BusQueryLayerV1853Test.exportPathsUntouched`：方法体锚点由 `OutboundController.exportSales` 迁至 `OutboundExportSupport.export`，仍断言「自行拼 QueryWrapper / 不含 deptid / orderByDesc("salestime")」。
+- `SessionRevocationV1873Test.managementActionsRevokeSessions`：改密一处撤销会话随实现迁至 `UserCredentialSupport`，断言改为 UserController 3 处 + 支撑类 1 处、合计仍为 4。
+
+**打包核实（clean 重建）**：`mvn -o -B -DskipTests clean package` → `warehouse-1.8.83.jar` 64,638,603 B；`BOOT-INF/classes/static/` 103 个文件与 `dist/` 逐一对应；无 `spring-boot-devtools`。
+
+**发现（打包卫生）**：不带 `clean` 的 `mvn package` 会把 `target/classes/static` 里的旧 hash 产物（本次实测 166 个文件，多出 63 个）一并打进 jar。**发布换包必须 `clean package`**（`tools/package.py` 复用 `target/warehouse-1.8.83.jar` 时同理）。
+
+**drift 说明**：B1 + B2 + 阶段 1/3/5 全部只入仓库，现场 `/d/Dwarehouse/warehouse.jar` 仍为 v1.8.83 旧包（2026-12-15 14:29，64,780,772 B）；需在发布窗口用 clean 重建的 jar 一并换包。

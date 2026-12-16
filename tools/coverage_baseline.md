@@ -102,3 +102,23 @@ LoginController、DataBackupController、DataPurgeController、LoginfoController
 `CredentialAndXssHardeningV1869Test` / `StartBatConsoleLogV1865Test` 读其下 `start.bat`，
 目录缺失时这些用例失败；重新打包（`package.py`）会重建该目录。与 3307 夹具缺失的
 `OutboundReturnServiceImplIdempotencyTest`（3E）同属环境夹具问题，不计入覆盖率判定。
+
+## 阶段 4 复核（2026-12-16，B2 拆分后）
+
+| 指标 | 拆分前（阶段 1） | 拆分后 | 棘轮常量 |
+|---|---:|---:|---:|
+| 行 LINE | 56.59% | **56.64%** | 56.5 |
+| 分支 BRANCH | 45.32% | **45.32%** | 45.2 |
+| 方法 METHOD | 63.34% | **63.57%** | 63.2 |
+| 用例数 | 1027 | **1032** | — |
+
+拆分只做机械搬移 + 薄委托，覆盖率不降（三项持平或微升），可视为行为等价的数据侧证据；
+棘轮常量本轮不上调（56.5 / 45.2 / 63.2 保留一位余量，待剩余 Controller 盲区补齐后再提）。
+
+## 3307 隔离测试库（启停说明，运维备忘）
+
+- 数据目录：`D:\WorkBuddy\2026-12-15-18-55-41\_testdb\data`（**在工作区外部的会话工作目录，不随仓库走**）；端口 3307，root/123456，库名 `warehouse_test`，由 `warehouse/mysql/warehouse.sql` + `init_migrations.sql` 初始化。
+- 启动：`/d/Dwarehouse/mariadb/bin/mariadbd.exe --defaults-file=<my.ini> --port=3307`（后台常驻，勿动生产 3306 / `D:\Dwarehouse\mariadb`）。
+- 停止：`mariadb-admin.exe -h 127.0.0.1 -P 3307 -u root -p123456 shutdown`。
+- 该库为**一次性夹具库**：`OutboundReturnServiceImplIdempotencyTest` / `TransferServiceImplExecuteTest` 会在其上留下写入痕迹，重复跑全量后夹具可能漂移（本轮实测二次运行后 4 条用例因库存行被消耗而失败，重导 SQL 即恢复）。需要干净结果时重导 `warehouse.sql`。
+- 现有失败噪声 12 条 = 4 条 Transfer 夹具（中心仓无余额行）+ 4 条 OutboundReturn 夹具（同上，含 1 条计数断言）+ 1 条 OpeningPaytype 夹具（无「期初」供应商）+ 3 条 `dist-package/start.bat` 缺失；均非代码缺陷。
