@@ -2,8 +2,10 @@
 """覆盖率棘轮（P0 / A2，2026-12-15 首测基线）。
 
 数据来源：`warehouse-back/target/site/jacoco/jacoco.csv`（`mvn -Pcoverage test` 生成，构建产物不入库）。
-本门禁只允许覆盖率**升**，低于基线即 FAIL；不接 CI 默认步骤（CI 无 DB，跑不了全量测试），
-属于本地/发布前 opt-in 门禁。基线定义见 `tools/coverage_baseline.md`。
+本门禁只允许覆盖率**升**，低于基线即 FAIL。v1.8.83 阶段 1 起接入 CI：
+CI 的 mariadb service 初始化 `mysql/warehouse.sql` + `mysql/init_migrations.sql` 后运行
+`mvn -B -Pcoverage -f warehouse-back/pom.xml test` 产出 jacoco.csv，再跑本脚本。
+基线定义见 `tools/coverage_baseline.md`。
 
 用法：
     mvn -o -Pcoverage test   # 先产出 jacoco.csv（测试库用 TEST_DB_* 指到隔离实例）
@@ -19,10 +21,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CSV_PATH = os.path.join(ROOT, 'warehouse-back', 'target', 'site', 'jacoco', 'jacoco.csv')
 
-# 2026-12-15 首测基线（行 4096/8398=48.77%、分支 1804/4627=38.99%、方法 728/1301=55.96%）
-BASE_LINE = 48.7
-BASE_BRANCH = 38.9
-BASE_METHOD = 55.9
+# 2026-12-15 首测基线（行 48.77%、分支 38.99%、方法 55.96%）→ 2026-12-16 阶段 1 补测后
+# 实测 行 56.59% / 分支 45.32% / 方法 63.34%（1027 用例，+114 条 Controller 直连单测），基线随之上调。
+BASE_LINE = 56.5
+BASE_BRANCH = 45.2
+BASE_METHOD = 63.2
 MIN_CLASSES = 150  # 活性：至少统计这么多类
 
 
@@ -75,19 +78,19 @@ def main(argv: list[str]) -> int:
 
 
 def self_test() -> int:
-    assert not evaluate(50.0, 40.0, 56.0, 188), '正样本不 PASS，实验无效'
+    assert not evaluate(BASE_LINE + 1, BASE_BRANCH + 1, BASE_METHOD + 1, 190), '正样本不 PASS，实验无效'
     cases = [
-        ('行覆盖下降', (48.0, 40.0, 56.0, 188)),
-        ('分支覆盖下降', (50.0, 38.0, 56.0, 188)),
-        ('方法覆盖下降', (50.0, 40.0, 55.0, 188)),
-        ('报告不完整（类数过少）', (50.0, 40.0, 56.0, 20)),
+        ('行覆盖下降', (BASE_LINE - 1, BASE_BRANCH + 1, BASE_METHOD + 1, 190)),
+        ('分支覆盖下降', (BASE_LINE + 1, BASE_BRANCH - 1, BASE_METHOD + 1, 190)),
+        ('方法覆盖下降', (BASE_LINE + 1, BASE_BRANCH + 1, BASE_METHOD - 1, 190)),
+        ('报告不完整（类数过少）', (BASE_LINE + 1, BASE_BRANCH + 1, BASE_METHOD + 1, 20)),
     ]
     for label, args in cases:
         if not evaluate(*args):
             print(f'[self-test] 坏样本未被拦下：{label}', file=sys.stderr)
             return 1
         print(f'  [self-test] 命中 {label}')
-    if evaluate(49.0, 39.5, 56.5, 190):
+    if evaluate(BASE_LINE + 0.5, BASE_BRANCH + 0.5, BASE_METHOD + 0.5, 190):
         print('[self-test] 反向断言失败：覆盖率上升被误拦')
         return 1
     print(f'[coverage] self-test PASS：{len(cases)} 个真坏样本全部 FAIL + 1 条反向断言通过')

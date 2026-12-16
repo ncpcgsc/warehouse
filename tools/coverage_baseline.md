@@ -69,3 +69,36 @@ mvn -o -B -Pcoverage test -Dmaven.test.failure.ignore=true
 4. **棘轮纪律**：`verify_coverage.py` 只允许覆盖率**升**（低于基线即 FAIL）；基线不因偶然波动下调，
    确有理由需同步改脚本常量并留说明。不接 CI 默认步骤（CI 无 DB，跑不了全量测试），
    属于"本地/发布前 opt-in 门禁"。
+
+---
+
+## 阶段 1 更新（2026-12-16）：Controller 补测 + 覆盖率入 CI
+
+**补测范围**：13 个 Controller 的行为直连单测（Mockito，不启 Spring / 不连 DB），新增 13 个测试类 / 114 用例：
+Category、Customer、Stocktaking、Transfer、Outport、OutboundReturn、Provider、Outbound（接入页）、
+User、Role、Notice、OperationLog、LedgerPrecheck（鉴权门）。
+
+**新基线**（`mvn -o -B -Pcoverage test -Dmaven.test.failure.ignore=true`，3307 隔离库，1027 用例）：
+
+| 指标 | 阶段 1 后 | 首测基线（12-15） | 棘轮常量 |
+|---|---:|---:|---:|
+| 行 LINE | **56.59%** | 48.79% | 56.5 |
+| 分支 BRANCH | **45.32%** | 38.99% | 45.2 |
+| 方法 METHOD | **63.34%** | 56.06% | 63.2 |
+| 类 | 190 | 190 | ≥150（活性） |
+
+**controller 包**：bus.controller 57.1% 行 / 43.4% 分支；sys.controller 53.0% 行 / 41.9% 分支
+（补测前整包 19.8% 行 / 14.0% 分支）。
+
+**尚未补测的 Controller（后续批次）**：InportController（1.6%）、GoodsController（2.1%）、
+FileController（35%）、MenuController、ReportController（27.7%）、InventorySnapshotController、
+LoginController、DataBackupController、DataPurgeController、LoginfoController、DeptController、PermissionController。
+
+**CI 强制化**：`.github/workflows/ci.yml` 后端步骤改为 `mvn -B -Pcoverage -f warehouse-back/pom.xml test`，
+新增 `python tools/verify_coverage.py`（`if: always()`）与 `--self-test` 两步；
+`tools/verify_ci.py` 契约由 21 项升至 23 项（R1 字面量同步 + R22/R23 覆盖率棘轮）。
+
+**已知环境噪声（非本轮引入）**：`dist-package/` 为本地产物目录（未入库），
+`CredentialAndXssHardeningV1869Test` / `StartBatConsoleLogV1865Test` 读其下 `start.bat`，
+目录缺失时这些用例失败；重新打包（`package.py`）会重建该目录。与 3307 夹具缺失的
+`OutboundReturnServiceImplIdempotencyTest`（3E）同属环境夹具问题，不计入覆盖率判定。

@@ -21,7 +21,9 @@ POM = os.path.join(ROOT, 'warehouse-back', 'pom.xml')
 
 # (规则名, 必须出现的字面量, 说明)
 REQUIRED = [
-    ('R1 后端测试', 'mvn -B -f warehouse-back/pom.xml test', '后端 910 用例必须进 CI'),
+    ('R1 后端测试', 'mvn -B -Pcoverage -f warehouse-back/pom.xml test', '后端全量用例（带 JaCoCo）必须进 CI'),
+    ('R22 覆盖率棘轮', 'python tools/verify_coverage.py', '行/分支/方法覆盖率只升不降（阶段 1 起入 CI）'),
+    ('R23 覆盖率自测', 'python tools/verify_coverage.py --self-test', '负向断言需配活性断言'),
     ('R2 前端构建', 'npm run build', 'vue-tsc + vite 必须进 CI'),
     ('R3 前端单测', 'npx vitest run', '前端用例必须进 CI'),
     ('R4 迁移清单门禁', 'python tools/verify_migrations.py', '47 个 SQL 登记校验'),
@@ -103,7 +105,8 @@ def self_test() -> int:
     pom = open(POM, encoding='utf-8').read()
     assert not evaluate(ci, pom), '正样本本身不 PASS，实验无效'
     cases = [
-        ('删掉后端测试', ci.replace('mvn -B -f warehouse-back/pom.xml test', 'echo skip'), pom),
+        ('删掉后端测试', ci.replace('mvn -B -Pcoverage -f warehouse-back/pom.xml test', 'echo skip'), pom),
+        ('删掉覆盖率棘轮', ci.replace('run: python tools/verify_coverage.py', 'run: echo skip'), pom),
         ('删掉前端单测', ci.replace('npx vitest run', 'echo skip'), pom),
         ('删掉迁移门禁', ci.replace('python tools/verify_migrations.py', 'echo skip'), pom),
         ('删掉 wire format 门禁', ci.replace('python tools/verify_wire_format.py', 'echo skip'), pom),

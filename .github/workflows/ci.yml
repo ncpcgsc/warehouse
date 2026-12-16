@@ -61,8 +61,15 @@ jobs:
           mariadb -h 127.0.0.1 -uroot -pci-root-pass warehouse_test < mysql/warehouse.sql
           mariadb -h 127.0.0.1 -uroot -pci-root-pass warehouse_test < mysql/init_migrations.sql
 
-      - name: Backend tests
-        run: mvn -B -f warehouse-back/pom.xml test
+      - name: Backend tests (with JaCoCo coverage)
+        run: mvn -B -Pcoverage -f warehouse-back/pom.xml test
+
+      - name: Coverage ratchet (line / branch / method, only-up)
+        if: always()
+        run: python tools/verify_coverage.py
+
+      - name: Coverage ratchet self-test
+        run: python tools/verify_coverage.py --self-test
 
       - name: Frontend install
         run: npm ci
