@@ -71,3 +71,52 @@ export interface OutboundBatchPayload {
   /** 商品明细（后端校验 1~100 行） */
   items: OutboundBatchItem[]
 }
+
+/** 出库选货弹窗：现有库存汇总行（/goods/loadCurrentStockForOutbound 返回，一行 = 一种物料） */
+export interface OutboundStockRow {
+  goodsId: number
+  productcode?: string
+  goodsname: string
+  size?: string
+  goodspackage?: string
+  /** 现有库存数量（后端 BigDecimal 序列化为 number 或字符串，统一 Number() 归一） */
+  stockNumber: number | string
+  avgPrice?: number | null
+  stockAmount?: number | null
+}
+
+/** 出库页单条表单模型（CrudDialog 传入的 formData，字段均为可选） */
+export interface OutboundFormModel {
+  id?: number | string
+  customerid?: number | null
+  deptid?: number | null
+  goodsid?: number | null
+  number?: number | null
+  saleprice?: number | null
+  remark?: string
+  salestime?: string
+  operateperson?: string
+}
+
+/** 批量出库提交响应（BatchSaveResult） */
+export interface OutboundBatchResult {
+  code: number
+  msg: string
+  batchno: string
+  rows: number
+}
+
+/** 按月份导入响应的 data 段 */
+export interface OutboundImportData {
+  success: number
+  fail: number
+  errors: Array<{ row: number; msg: string }>
+  purged?: number
+  months?: string[]
+}
+
+/** 批次明细行（loadOutboundBatch 返回：出库实体 + 批次号 + 规格型号） */
+export interface OutboundBatchRow extends Outbound {
+  batchno?: string
+  size?: string
+}

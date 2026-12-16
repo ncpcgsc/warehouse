@@ -23,11 +23,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FRONT_SRC = os.path.join(ROOT, 'warehouse-front', 'src')
-BASE_ANY_TEXT = 407  # B2 第二批收敛后实测（2026-12-15）：462 → 440 → 407；证据见下方注释
+BASE_ANY_TEXT = 365  # 阶段 3 收敛后实测（2026-12-16）：462 → 440 → 407 → 365；证据见下方注释
 # 收紧依据 1（ccb1bf3）：purchase-summary / stockout-summary 各 11 处 → Pivot 系列共享类型。
 # 收紧依据 2（本提交）：monthly-summary 17 处 → MonthlySummary 系列类型；
 # unified-query 16 处 → UnifiedFlow 系列类型 + 局部 SelectOption 接口 + ECharts formatter 用 unknown 窄化。
 # 两批均通过 vue-tsc -b、vite build（独立输出目录，不触碰现场 dist）、vitest 79/79。
+# 收紧依据 3（阶段 3）：views/business/outbound/index.vue 42 处 → 0（共享类型 OutboundStockRow/OutboundFormModel/
+#   OutboundImportData/OutboundBatchResult + 批次明细弹窗抽为 BatchDetailDialog.vue），并完成 vue-tsc -b + vite build + vitest 79/79。
 # 降基线属棘轮允许的改善方向。
 MIN_FILES = 100      # 活性：至少扫描这么多 ts/vue 文件
 

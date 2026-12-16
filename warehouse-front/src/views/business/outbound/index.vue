@@ -58,7 +58,7 @@
           <el-upload
             :show-file-list="false"
             accept=".xlsx,.xls"
-            :before-upload="(file: any) => { handleImportOutbound(file); return false }"
+            :before-upload="(file: File) => { handleImportOutbound(file); return false }"
           >
             <el-button type="warning">
               <el-icon><Upload /></el-icon> 导入
@@ -197,31 +197,8 @@
       </template>
     </el-dialog>
 
-    <!-- 批量出库批次汇总/明细弹窗（v1.8.10） -->
-    <el-dialog v-model="batchDetailVisible" :title="batchDetailTitle" width="820px" append-to-body>
-      <el-descriptions v-if="batchDetailRows.length" :column="3" border size="small" style="margin-bottom:12px">
-        <el-descriptions-item label="领用部门">{{ batchDetailRows[0].customername || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="发货仓位">
-          <span v-if="batchDetailRows[0].deptname">{{ batchDetailRows[0].deptname }}</span>
-          <el-tag v-else size="small" type="info" effect="plain">自动分配</el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item label="批次号">{{ batchDetailRows[0].batchno }}</el-descriptions-item>
-        <el-descriptions-item label="出库日期">{{ batchDetailRows[0].salestime || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="出库人">{{ batchDetailRows[0].operateperson || '-' }}</el-descriptions-item>
-        <el-descriptions-item label="明细行数">{{ batchDetailRows.length }}</el-descriptions-item>
-      </el-descriptions>
-      <el-table :data="batchDetailRows" border size="small" show-summary :summary-method="batchDetailSummary">
-        <el-table-column prop="id" label="单据编号" width="180" show-overflow-tooltip />
-        <el-table-column prop="goodsname" label="备品备件" min-width="130" />
-        <el-table-column prop="size" label="规格型号" width="100" />
-        <el-table-column prop="number" label="数量" width="90" align="right" />
-        <el-table-column prop="saleprice" label="出库价" width="90" align="right" />
-        <el-table-column label="金额" width="100" align="right">
-          <template #default="{ row }">{{ (Number(row.number) * Number(row.saleprice || 0)).toFixed(2) }}</template>
-        </el-table-column>
-        <el-table-column prop="remark" label="备注" min-width="90" show-overflow-tooltip />
-      </el-table>
-    </el-dialog>
+    <!-- 批量出库批次汇总/明细弹窗（阶段 3：抽为子组件，ref.open(batchno)） -->
+    <BatchDetailDialog ref="batchDetailRef" />
 
     <!-- 出库选货弹窗：现有库存汇总（入库/出库流水汇总口径）
          交互：单击行 = 切换选中（再次单击取消）｜双击行 = 选中并直接确认返回｜顶部「确认」按钮 = 带回归库表单 -->
@@ -312,6 +289,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import type { TableColumnCtx } from 'element-plus'
 import { useConfirm } from '@/composables/useConfirm'
 
 const { confirm } = useConfirm()
@@ -319,37 +297,50 @@ import { Plus, Upload, Download, Goods } from '@element-plus/icons-vue'
 import SearchForm from '@/components/SearchForm.vue'
 import CrudTable from '@/components/CrudTable.vue'
 import CrudDialog from '@/components/CrudDialog.vue'
-import { loadAllOutbound, addOutbound, updateOutbound, deleteOutbound, importOutbound, exportOutbound, exportOutboundTemplate, addOutboundBatch, loadOutboundBatch } from '@/api/outbound'
+import BatchDetailDialog from './components/BatchDetailDialog.vue'
+import { loadAllOutbound, addOutbound, updateOutbound, deleteOutbound, importOutbound, exportOutbound, exportOutboundTemplate, addOutboundBatch } from '@/api/outbound'
 import { addOutboundReturn } from '@/api/outboundReturn'
 import { loadAllCustomerForSelect } from '@/api/customer'
 import { loadAllGoodsForSelect, loadCurrentStockForOutbound } from '@/api/goods'
 import { downloadBlob } from '@/utils/download'
+import type { Outbound, OutboundBatchResult, OutboundFormModel, OutboundImportData, OutboundPayload, OutboundQuery, OutboundStockRow } from '@/types/outbound'
+import type { Customer } from '@/types/customer'
+import type { Goods as GoodsEntity } from '@/types/goods'
 
 const tableRef = ref()
 const dialogRef = ref()
+const batchDetailRef = ref<InstanceType<typeof BatchDetailDialog> | null>(null)
 const isEdit = ref(false)
-const customers = ref<any[]>([])
-const goodsList = ref<any[]>([])
+const customers = ref<Customer[]>([])
+const goodsList = ref<GoodsEntity[]>([])
 const backDialogVisible = ref(false)
 const backForm = reactive({ id: 0, number: 1, remark: '' })
 
 // 备品备件选择弹窗（v1.8.11：单条出库单选 / 批量出库多选，复用同一现有库存弹窗）
 const goodsDialogVisible = ref(false)
 const goodsSearchKey = ref('')
-const currentFormData = ref<any>({})
+const currentFormData = ref<OutboundFormModel>({})
 const selectedGoodsLabel = ref('')
 const currentStock = ref(0)
 /** 弹窗模式：single=单条出库（单选返回表单）；batch=批量出库（多选逐行填入明细） */
 const goodsPickerMode = ref<'single' | 'batch'>('single')
 
+/** 弹窗内选中项（跨页保留，以 goodsId 为键） */
+interface PickItem {
+  goodsId: number
+  label: string
+  stock: number
+  price: number | null
+}
+
 /** 现有库存表（一行 = 一种物料，现有库存数量 = Σ入库 − Σ出库） */
-const stockRows = ref<any[]>([])
+const stockRows = ref<OutboundStockRow[]>([])
 const stockLoading = ref(false)
 const stockTotal = ref(0)
 const stockPage = ref(1)
 const stockLimit = ref(20)
 const stockPageSum = computed(() =>
-  stockRows.value.reduce((s: number, r: any) => s + Number(r.stockNumber || 0), 0))
+  stockRows.value.reduce((s: number, r: OutboundStockRow) => s + Number(r.stockNumber || 0), 0))
 
 /**
  * 弹窗内已选物料集合：**多选容器**（Map<goodsId, 选中项>）。
@@ -357,22 +348,23 @@ const stockPageSum = computed(() =>
  * - 每次变更整体替换新 Map（不可变更新）→ row-class-name / 标记列可靠重渲染；
  * - 翻页不清空（跨页选择保留），仅「打开弹窗」与「改变搜索词」时清空。
  */
-const selectedMap = ref(new Map<number, { goodsId: number; label: string; stock: number; price: number | null }>())
+const selectedMap = ref(new Map<number, PickItem>())
 const selectedList = computed(() => Array.from(selectedMap.value.values()))
 const lastSelected = computed(() => selectedList.value[selectedList.value.length - 1] || null)
-const isSelected = (row: any) => selectedMap.value.has(row.goodsId)
+const isSelected = (row: OutboundStockRow) => selectedMap.value.has(row.goodsId)
 
 /** 载入现有库存表（入库记录按物料聚合，仅库存 > 0） */
 const loadStockRows = async () => {
   stockLoading.value = true
   try {
-    const res: any = await loadCurrentStockForOutbound({
+    const res = await loadCurrentStockForOutbound({
       keyword: goodsSearchKey.value || undefined,
       page: stockPage.value,
       limit: stockLimit.value
     })
-    stockRows.value = (res as any).data ?? []
-    stockTotal.value = (res as any).count ?? 0
+    const body = res as unknown as { data?: OutboundStockRow[]; count?: number }
+    stockRows.value = body.data ?? []
+    stockTotal.value = body.count ?? 0
   } finally {
     stockLoading.value = false
   }
@@ -383,7 +375,7 @@ const loadStockRows = async () => {
  * 注意：el-input 的 change 事件仅在「失焦 / 回车」时触发，输入过程中不会刷新，
  * 所以这里监听 input 事件（并保留回车与清空按钮的立即刷新）。
  */
-let goodsSearchTimer: any = null
+let goodsSearchTimer: ReturnType<typeof setTimeout> | null = null
 const onGoodsSearchInput = () => {
   if (goodsSearchTimer) {
     clearTimeout(goodsSearchTimer)
@@ -407,7 +399,7 @@ const rules = {
 const handleSearch = () => tableRef.value?.reload()
 const handleReset = () => { searchParams.customerid = null; searchParams.goodsid = null; searchParams.deptid = null }
 
-const openGoodsDialog = (formData?: any) => {
+const openGoodsDialog = (formData?: OutboundFormModel) => {
   // v1.8.11：带 formData = 单条出库（单选）；不带 = 批量出库（多选填明细）
   goodsPickerMode.value = formData ? 'single' : 'batch'
   currentFormData.value = formData || {}
@@ -422,7 +414,7 @@ const openGoodsDialog = (formData?: any) => {
 /** 批量出库：打开现有库存选择框（多选模式） */
 const openBatchGoodsPicker = () => openGoodsDialog()
 
-const buildPick = (row: any) => {
+const buildPick = (row: OutboundStockRow): PickItem => {
   const avgPrice = Number(row.avgPrice)
   return {
     goodsId: row.goodsId,
@@ -438,7 +430,7 @@ const buildPick = (row: any) => {
  * 行高亮：已选中的行加 goods-selected-row（背景 + 左侧色条 + 文字加粗）。
  * 用 computed 包一层函数作为 prop 下传，保证选中变化时 el-table 重算 row-class-name。
  */
-const stockRowClass = computed(() => ({ row }: any) =>
+const stockRowClass = computed(() => ({ row }: { row: OutboundStockRow }) =>
   selectedMap.value.has(row.goodsId) ? 'goods-selected-row' : '')
 
 /**
@@ -446,7 +438,7 @@ const stockRowClass = computed(() => ({ row }: any) =>
  * 纯选中动作：只改高亮与已选集合，**不写表单、不关弹窗、不提交**，因此绝不会误触发确认/提交。
  * 各项以 goodsId 为键独立记录，多选互不影响；翻页后仍在选中集合中（跨页保留）。
  */
-const handleStockSelect = (row: any) => {
+const handleStockSelect = (row: OutboundStockRow) => {
   const next = new Map(selectedMap.value)
   if (next.has(row.goodsId)) {
     next.delete(row.goodsId)
@@ -461,7 +453,7 @@ const handleStockSelect = (row: any) => {
  * 浏览器双击会先派发两次 click 再派发 dblclick，此处用"整体替换为单选"覆盖掉
  * 单击产生的中间态（选中→取消），保证双击的最终结果唯一确定。
  */
-const handleStockDblClick = (row: any) => {
+const handleStockDblClick = (row: OutboundStockRow) => {
   selectedMap.value = new Map([[row.goodsId, buildPick(row)]])
   confirmGoodsSelection()
 }
@@ -477,7 +469,7 @@ const confirmGoodsSelection = () => {
     let added = 0, skipped = 0
     for (const sel of list) {
       if (batchItems.value.some(r => r.goodsid === sel.goodsId)) { skipped++; continue }
-      const g = goodsList.value.find((x: any) => x.id === sel.goodsId)
+      const g = goodsList.value.find((x) => x.id === sel.goodsId)
       // v1.8.58：优先用选货接口的加权平均入库价；无价格来源时回落档案价，仍允许逐行改写。
       const defaultPrice = sel.price ?? (g && g.price != null ? Number(g.price) : null)
       batchItems.value.push({
@@ -502,7 +494,7 @@ const confirmGoodsSelection = () => {
   currentFormData.value.goodsid = sel.goodsId
   selectedGoodsLabel.value = sel.label
   currentStock.value = sel.stock
-  const g = goodsList.value.find((x: any) => x.id === sel.goodsId)
+  const g = goodsList.value.find((x) => x.id === sel.goodsId)
   // v1.8.58：单条出库同样优先用加权平均入库价，避免档案价为 NULL 时价格字段一直空白。
   const defaultPrice = sel.price ?? (g && g.price != null ? Number(g.price) : null)
   if (defaultPrice != null) {
@@ -514,19 +506,20 @@ const confirmGoodsSelection = () => {
 /** 总库(中心仓) ID —— 新增出库单时发货部门默认取该仓位 */
 const CENTER_DEPT_ID = 999999
 
-const handleEdit = async (row: any) => {
+const handleEdit = async (row: Outbound) => {
   isEdit.value = true
-  const g = goodsList.value.find((x: any) => x.id === row.goodsid)
+  const g = goodsList.value.find((x) => x.id === row.goodsid)
   selectedGoodsLabel.value = g ? (g.productcode ? g.productcode + ' - ' : '') + (g.goodsname || '') : ''
   currentStock.value = g ? (g.number || 0) : 0
   dialogRef.value?.open(row, true)
 }
 
-const handleSubmitApi = async (data: any) => {
-  if (!isEdit.value && data.number > currentStock.value) {
+const handleSubmitApi = async (data: OutboundFormModel) => {
+  if (!isEdit.value && (data.number ?? 0) > currentStock.value) {
     return { code: 500, msg: '库存不足！当前库存: ' + currentStock.value + ', 出库数量: ' + data.number }
   }
-  return isEdit.value ? updateOutbound(data) : addOutbound(data)
+  const payload = data as OutboundPayload
+  return isEdit.value ? updateOutbound(payload) : addOutbound(payload)
 }
 
 // v1.8.33：导入改为「按月份覆盖」—— 会先清空本次数据涉及月份的全部历史出库单再写入。
@@ -543,10 +536,10 @@ const handleImportOutbound = async (file: File) => {
   } catch {
     return
   }
-  const res: any = await importOutbound(file)
+  const res = (await importOutbound(file)) as unknown as { code?: number; msg?: string; data?: OutboundImportData }
   if (res && res.code === 200) {
-    const d = res.data || {}
-    if (d.fail > 0) {
+    const d = res.data || ({} as OutboundImportData)
+    if ((d.fail || 0) > 0) {
       ElMessage.warning(res.msg || '部分数据导入失败')
     } else {
       const months = Array.isArray(d.months) && d.months.length ? d.months.join('、') : ''
@@ -563,11 +556,11 @@ const handleImportOutbound = async (file: File) => {
 
 const handleExportOutbound = async () => {
   try {
-    const cleanParams: Record<string, any> = {}
+    const cleanParams: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(searchParams)) {
       if (v !== null && v !== undefined) cleanParams[k] = v
     }
-    const blob: any = await exportOutbound(cleanParams)
+    const blob = (await exportOutbound(cleanParams as OutboundQuery)) as unknown as Blob
     downloadBlob(blob, '出库数据.xlsx')
   } catch {
     ElMessage.error('导出失败，请重试')
@@ -576,18 +569,18 @@ const handleExportOutbound = async () => {
 
 const handleExportTemplate = async () => {
   try {
-    const blob: any = await exportOutboundTemplate()
+    const blob = (await exportOutboundTemplate()) as unknown as Blob
     downloadBlob(blob, '出库数据导入模板.xlsx')
   } catch {}
 }
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: Outbound) => {
   if (!await confirm('确认删除？删除后将同时删除该出库单的所有退库记录。')) return
   await deleteOutbound(row.id)
   tableRef.value?.reload()
 }
 
-const handleBack = (row: any) => {
+const handleBack = (row: Outbound) => {
   backForm.id = row.id
   backForm.number = 1
   backForm.remark = ''
@@ -595,7 +588,7 @@ const handleBack = (row: any) => {
 }
 
 const handleBackSubmit = async () => {
-  const res: any = await addOutboundReturn(backForm.id, backForm.number, backForm.remark)
+  const res = (await addOutboundReturn(backForm.id, backForm.number, backForm.remark)) as unknown as { code?: number }
   if (res.code === 200) {
     ElMessage.success('退库成功')
     backDialogVisible.value = false
@@ -624,13 +617,9 @@ const batchForm = reactive({
 const batchItems = ref<BatchItem[]>([])
 
 /** 商品行只读展示文案（弹窗未带 label 时兜底从商品列表解析） */
-const goodsLabelOf = (gid: any) => {
-  const g = goodsList.value.find((x: any) => x.id === gid)
+const goodsLabelOf = (gid: number | null) => {
+  const g = goodsList.value.find((x) => x.id === gid)
   return g ? (g.productcode ? g.productcode + ' - ' : '') + g.goodsname : `商品#${gid}`
-}
-
-const addBatchRow = () => {
-  batchItems.value.push({ goodsid: null, size: '', number: null, saleprice: null })
 }
 
 const openBatchDialog = () => {
@@ -647,23 +636,12 @@ const lineAmount = (row: BatchItem) => Number(row.number || 0) * Number(row.sale
 const batchTotalAmount = computed(() => batchItems.value.reduce((s, r) => s + lineAmount(r), 0))
 
 /** 录入表合计（数量/金额列按出库价计） */
-const batchSummary = (param: any) => {
+const batchSummary = (param: { columns: TableColumnCtx<BatchItem>[]; data: BatchItem[] }) => {
   const { columns, data } = param
-  return columns.map((col: any, i: number) => {
+  return columns.map((col, i) => {
     if (i === 0) return '合计'
-    if (col.label === '数量') return data.reduce((s: number, r: any) => s + Number(r.number || 0), 0)
-    if (col.label === '金额') return '¥' + data.reduce((s: number, r: any) => s + Number(r.number || 0) * Number(r.saleprice || 0), 0).toFixed(2)
-    return ''
-  })
-}
-
-/** 批次明细表合计（出库价列名，口径同上） */
-const batchDetailSummary = (param: any) => {
-  const { columns, data } = param
-  return columns.map((col: any, i: number) => {
-    if (i === 0) return '合计'
-    if (col.label === '数量') return data.reduce((s: number, r: any) => s + Number(r.number || 0), 0)
-    if (col.label === '金额') return '¥' + data.reduce((s: number, r: any) => s + Number(r.number || 0) * Number(r.saleprice || 0), 0).toFixed(2)
+    if (col.label === '数量') return String(data.reduce((s: number, r: BatchItem) => s + Number(r.number || 0), 0))
+    if (col.label === '金额') return '¥' + data.reduce((s: number, r: BatchItem) => s + Number(r.number || 0) * Number(r.saleprice || 0), 0).toFixed(2)
     return ''
   })
 }
@@ -682,45 +660,34 @@ const submitBatch = async () => {
   }
   batchSubmitting.value = true
   try {
-    const res: any = await addOutboundBatch({
+    const res = (await addOutboundBatch({
       customerid: batchForm.customerid!,
       deptid: batchForm.deptid || undefined,
       salestime: batchForm.salestime || undefined,
       remark: batchForm.remark || undefined,
       items: items.map(r => ({ goodsid: r.goodsid!, number: r.number!, saleprice: r.saleprice ?? undefined }))
-    })
+    })) as unknown as OutboundBatchResult
     if (res.code === 200) {
       batchDialogVisible.value = false
       ElMessage.success(`批量出库成功（${res.rows} 行，批次 ${res.batchno}）`)
       tableRef.value?.reload()
-      await openBatchDetail(res.batchno)
+      openBatchDetail(res.batchno)
     }
   } finally {
     batchSubmitting.value = false
   }
 }
 
-// ---------- 批次汇总/明细（v1.8.10） ----------
-const batchDetailVisible = ref(false)
-const batchDetailRows = ref<any[]>([])
-const batchDetailTitle = ref('出库批次明细')
-
-const openBatchDetail = async (batchno: string) => {
-  const res: any = await loadOutboundBatch(batchno)
-  if (res.code === 0 && res.data) {
-    batchDetailRows.value = res.data
-    batchDetailTitle.value = `出库批次明细（${batchno}）`
-    batchDetailVisible.value = true
-  } else {
-    ElMessage.warning('批次明细查询失败')
-  }
+// ---------- 批次汇总/明细（v1.8.10；阶段 3 抽为 BatchDetailDialog 子组件） ----------
+const openBatchDetail = (batchno: string) => {
+  batchDetailRef.value?.open(batchno)
 }
 
 onMounted(async () => {
   try {
     const [cRes, gRes] = await Promise.all([loadAllCustomerForSelect(), loadAllGoodsForSelect()])
-    customers.value = (cRes as any).data || []
-    goodsList.value = (gRes as any).data || []
+    customers.value = (cRes as unknown as { data?: Customer[] }).data || []
+    goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
   } catch {}
 })
 </script>
