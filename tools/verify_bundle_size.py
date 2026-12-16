@@ -5,7 +5,7 @@
 本批不改产物，只把「不得继续增长」变成硬证据。
 
   R0 活性：dist 至少 50 个文件，入口 index.html 存在
-  R1 总体积 <= 3,157,334 B（v1.8.83-fix 基线）
+  R1 总体积 <= 2,720,000 B（阶段 5 收紧；ECharts 按需后实测 2,701,282 B）
   R2 单 chunk <= 1,100,000 B（2026-12-14 C3 收紧：实测最大 element-plus-vendor 1,071,461 B，
       留约 28KB 余量；原 1.2MB 上限余量 129KB 过宽，增长不易暴露）
   R3 观测阈值：vite.config.ts 的 chunkSizeWarningLimit <= 500（禁止再调高静音）
@@ -25,8 +25,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, 'warehouse-front', 'dist')
 VITE = os.path.join(ROOT, 'warehouse-front', 'vite.config.ts')
-BASE_TOTAL = 3_157_334
-BASE_MAX_CHUNK = 1_100_000  # C3 收紧（原 1_200_000）；实测最大 1_071_461
+BASE_TOTAL = 2_720_000  # 阶段 5 收紧：ECharts 按需引入后实测 2,701,282 B（原 3,157,334）
+BASE_MAX_CHUNK = 1_100_000  # 维持（原 1_200_000）；阶段 5 后最大 element-plus-vendor 1,075,251 B，余量约 24 KB；下一目标=Element Plus 按需/自动导入
 MIN_FILES = 50
 VENDORS = ('echarts-vendor', 'element-plus-vendor', 'vue-vendor')
 

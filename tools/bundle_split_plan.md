@@ -37,3 +37,27 @@
 
 - 仅新增本方案文档；`vite.config.ts`、`dist`、`verify_bundle_size.py` 均未改动。
 - `verify_bundle_size.py` 继续按原基线锁住“不增长”。
+
+---
+
+## 阶段 5 执行记录（2026-12-16）
+
+**已实施：ECharts 按需引入**
+
+- `src/composables/useECharts.ts`：`import * as echarts from 'echarts'` → `echarts/core` + 注册
+  `BarChart/LineChart/PieChart`（全站 series 类型盘点：bar 10 / line 3 / pie 1）、
+  `Grid/Tooltip/Legend/Title/Dataset/TransformComponent`、`LabelLayout/UniversalTransition`、`CanvasRenderer`；
+  类型改为 `import type { EChartsOption, EChartsType } from 'echarts'`（仅类型、不进包）。
+- `vite.config.ts`：manualChunks 由对象字面量改为函数式（按 node_modules 路径归组 echarts+zrender /
+  element-plus / vue 系），三个 vendor 分包名保持不变。
+- 实测：`echarts-vendor` 1,036,314 → **556,154 B**（-480 KB）；dist 总体积 3,157,334 → **2,701,282 B**（-14.4%）。
+- 门禁：`BASE_TOTAL` 3,157,334 → **2,720,000**（收紧，留约 19 KB 余量）；`BASE_MAX_CHUNK` 维持 1,100,000
+  （现最大 `element-plus-vendor` 1,075,251 B，余量约 24 KB，未收紧以免误报）。
+- 验证：`vue-tsc -b` + `vite build` 通过、vitest 79/79、verify_bundle_size / verify_static / verify_any_text / verify_frontend_lint 全 PASS。
+
+**未实施（下一窗口）**：Element Plus 自动导入（`unplugin-vue-components` + `AutoImport`）。
+原因：涉及 32+ 页面的全局组件/命令式 API（ElMessage/ElMessageBox）引入方式，本轮无浏览器逐页冒烟条件；
+按"先常量、再配置"纪律，待其落地后把 `BASE_MAX_CHUNK` 收紧到 1,000,000 以下。
+
+**回归注意**：ECharts 按需模式下，新页面若使用 bar/line/pie 之外的图表类型（如 scatter、gauge）或
+dataZoom/visualMap/radar 等组件，必须先在 `useECharts.ts` 的 `echarts.use([...])` 登记，否则不渲染且无报错。

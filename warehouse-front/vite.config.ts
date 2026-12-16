@@ -83,10 +83,13 @@ export default defineConfig({
     chunkSizeWarningLimit: 500,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'echarts-vendor': ['echarts'],
-          'element-plus-vendor': ['element-plus', '@element-plus/icons-vue'],
-          'vue-vendor': ['vue', 'vue-router', 'pinia']
+        // 阶段 5 / C3：ECharts 改为按需引入（echarts/core + echarts/charts + ...），
+        // 模块 id 不再是单个 'echarts'，故用函数式分包按 node_modules 路径归组（含 zrender）。
+        manualChunks(id) {
+          if (id.includes('node_modules/echarts') || id.includes('node_modules/zrender')) return 'echarts-vendor'
+          if (id.includes('node_modules/element-plus') || id.includes('node_modules/@element-plus')) return 'element-plus-vendor'
+          if (id.includes('node_modules/vue') || id.includes('node_modules/vue-router') || id.includes('node_modules/pinia')) return 'vue-vendor'
+          return undefined
         }
       }
     }

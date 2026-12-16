@@ -1,5 +1,38 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, type Ref } from 'vue'
-import * as echarts from 'echarts'
+import * as echarts from 'echarts/core'
+import { BarChart, LineChart, PieChart } from 'echarts/charts'
+import {
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  TitleComponent,
+  DatasetComponent,
+  TransformComponent
+} from 'echarts/components'
+import { LabelLayout, UniversalTransition } from 'echarts/features'
+import { CanvasRenderer } from 'echarts/renderers'
+import type { EChartsOption, EChartsType } from 'echarts'
+
+/**
+ * 阶段 5 / C3：ECharts 按需引入（取代 `import * as echarts from 'echarts'` 全量包）。
+ * 全站实际使用面（2026-12-16 盘点）：series 仅 bar(10) / line(3) / pie(1)；
+ * 组件仅 grid / tooltip / legend / title（含 axisPointer 由 TooltipComponent 提供）。
+ * 新增图表类型时必须在此登记，否则运行时静默不渲染（ECharts 5 按需模式行为）。
+ */
+echarts.use([
+  BarChart,
+  LineChart,
+  PieChart,
+  GridComponent,
+  TooltipComponent,
+  LegendComponent,
+  TitleComponent,
+  DatasetComponent,
+  TransformComponent,
+  LabelLayout,
+  UniversalTransition,
+  CanvasRenderer
+])
 
 export interface ChartDataset {
   labels: string[]
@@ -90,7 +123,7 @@ function styleAxis(axis: any): any {
 /**
  * 叠加品牌主题默认值；调用方显式给出的同名字段一律优先，不覆盖业务语义。
  */
-export function applyBrandTheme(option: echarts.EChartsOption): echarts.EChartsOption {
+export function applyBrandTheme(option: EChartsOption): EChartsOption {
   const o: any = option || {}
   return {
     ...o,
@@ -105,7 +138,7 @@ export function applyBrandTheme(option: echarts.EChartsOption): echarts.EChartsO
       : TOOLTIP_BASE,
     xAxis: o.xAxis ? styleAxis(o.xAxis) : o.xAxis,
     yAxis: o.yAxis ? styleAxis(o.yAxis) : o.yAxis
-  } as echarts.EChartsOption
+  } as EChartsOption
 }
 
 /** 十六进制色 + 透明度 → rgba()，供面积图渐变使用 */
@@ -121,9 +154,9 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 export interface UseEChartsReturn {
   chartRef: Ref<HTMLElement | undefined>
-  chartInstance: Ref<echarts.EChartsType | null>
+  chartInstance: Ref<EChartsType | null>
   initChart: () => void
-  setOption: (option: echarts.EChartsOption) => void
+  setOption: (option: EChartsOption) => void
   showLoading: () => void
   hideLoading: () => void
   dispose: () => void
@@ -144,7 +177,7 @@ export function useECharts(): UseEChartsReturn {
     }
   }
 
-  const setOption = (option: echarts.EChartsOption) => {
+  const setOption = (option: EChartsOption) => {
     // v1.8.61：统一注入品牌色板与坐标轴/提示框样式，页面无需各自硬编码
     chartInstance.value?.setOption(applyBrandTheme(option), true)
   }
@@ -213,7 +246,7 @@ export function buildBarOption(
     barMaxWidth?: number
     rotate?: number
   }
-): echarts.EChartsOption {
+): EChartsOption {
   const {
     tooltipFormatter,
     yAxisFormatter,
@@ -271,7 +304,7 @@ export function buildLineOption(
     areaStyle?: boolean
     yAxisFormatter?: (v: number) => string
   }
-): echarts.EChartsOption {
+): EChartsOption {
   const { smooth = true, areaStyle = false, yAxisFormatter } = options || {}
 
   return {
@@ -331,7 +364,7 @@ export function buildComboOption(
     gridTop?: number
     yAxisFormatter?: (v: number) => string
   }
-): echarts.EChartsOption {
+): EChartsOption {
   const { tooltipFormatter, legendTop = 0, gridTop = 40, yAxisFormatter } = options || {}
 
   return {
