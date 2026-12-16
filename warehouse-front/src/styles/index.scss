@@ -389,3 +389,34 @@ img {
     scroll-behavior: auto !important;
   }
 }
+
+// ============================================
+// v1.8.84 / P3：数据恢复页五张卡片的头部样式（原各卡片组件内重复一份）
+// 作用域限定在 .data-recovery-page 下，避免与其它页面的 .card-header 命名冲突
+// ============================================
+.data-recovery-page {
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card-header-left {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-sm);
+    font-weight: 600;
+    font-size: var(--font-size-lg);
+    color: var(--text-primary);
+  }
+
+  .card-header-icon {
+    color: var(--primary-color);
+    font-size: 20px;
+  }
+
+  .card-header-actions {
+    display: flex;
+    gap: var(--spacing-sm);
+  }
+}

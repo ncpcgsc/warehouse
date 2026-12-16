@@ -14,6 +14,7 @@ import com.sunlee.bus.entity.Provider;
 import com.sunlee.bus.service.IOperationLogService;
 import com.sunlee.bus.service.IProviderService;
 import com.sunlee.bus.support.ImportBatchSupport;
+import com.sunlee.bus.support.NameDupCheckSupport;
 import com.sunlee.bus.vo.ProviderVo;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
@@ -87,7 +88,7 @@ public class ProviderController {
         if (providerVo.getProvidername() == null || providerVo.getProvidername().trim().isEmpty()) {
             return new ResultObj(Constast.ERROR, "供应商名称不能为空");
         }
-        if (providerService.count(new QueryWrapper<Provider>().eq("providername", providerVo.getProvidername().trim())) > 0) {
+        if (NameDupCheckSupport.exists(providerService, "providername", providerVo.getProvidername().trim(), null)) {
             return new ResultObj(Constast.ERROR, "供应商名称已存在：" + providerVo.getProvidername().trim());
         }
         providerService.save(providerVo);
@@ -113,9 +114,7 @@ public class ProviderController {
             if (name.isEmpty()) {
                 return new ResultObj(Constast.ERROR, "供应商名称不能为空");
             }
-            long dup = providerService.count(new QueryWrapper<Provider>()
-                    .eq("providername", name).ne("id", providerVo.getId()));
-            if (dup > 0) {
+            if (NameDupCheckSupport.exists(providerService, "providername", name, providerVo.getId())) {
                 return new ResultObj(Constast.ERROR, "供应商名称已存在：" + name);
             }
             providerVo.setProvidername(name);

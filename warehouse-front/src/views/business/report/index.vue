@@ -7,80 +7,32 @@
 
     <el-card class="chart-card animate-fade-in-up delay-100">
       <template #header>
-        <div class="card-header">
-          <div class="card-header-left">
-            <div class="header-icon-wrap inport-icon-wrap">
-              <el-icon class="header-icon"><Download /></el-icon>
-            </div>
-            <div class="header-text-group">
-              <span class="header-title">进销金额分析</span>
-              <span class="header-subtitle">按时间段统计入库金额</span>
-            </div>
-          </div>
-          <div class="card-header-right">
-            <el-radio-group v-model="inportType" size="small" @change="onInportTypeChange">
-              <el-radio-button value="today">今天</el-radio-button>
-              <el-radio-button value="yesterday">昨天</el-radio-button>
-              <el-radio-button value="week">本周</el-radio-button>
-              <el-radio-button value="month">本月</el-radio-button>
-              <el-radio-button value="quarter">本季</el-radio-button>
-              <el-radio-button value="year">本年</el-radio-button>
-              <el-radio-button value="custom">自定义</el-radio-button>
-            </el-radio-group>
-            <el-date-picker
-              v-model="inportDateRange"
-              type="daterange"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              size="small"
-              value-format="YYYY-MM-DD"
-              :disabled="inportType !== 'custom'"
-              @change="loadInportData"
-              style="margin-left: 8px;"
-            />
-          </div>
-        </div>
+        <ChartRangeCardHeader
+          v-model:type="inportType"
+          v-model:range="inportDateRange"
+          title="进销金额分析"
+          subtitle="按时间段统计入库金额"
+          icon-class="inport-icon-wrap"
+          @change="loadInportData"
+        >
+          <template #icon><Download /></template>
+        </ChartRangeCardHeader>
       </template>
       <div ref="inportChartRef" class="chart-container"></div>
     </el-card>
 
     <el-card class="chart-card animate-fade-in-up delay-200">
       <template #header>
-        <div class="card-header">
-          <div class="card-header-left">
-            <div class="header-icon-wrap outbound-icon-wrap">
-              <el-icon class="header-icon"><ShoppingCart /></el-icon>
-            </div>
-            <div class="header-text-group">
-              <span class="header-title">出库分析</span>
-              <span class="header-subtitle">按时间段统计出库金额</span>
-            </div>
-          </div>
-          <div class="card-header-right">
-            <el-radio-group v-model="outboundType" size="small" @change="onOutboundTypeChange">
-              <el-radio-button value="today">今天</el-radio-button>
-              <el-radio-button value="yesterday">昨天</el-radio-button>
-              <el-radio-button value="week">本周</el-radio-button>
-              <el-radio-button value="month">本月</el-radio-button>
-              <el-radio-button value="quarter">本季</el-radio-button>
-              <el-radio-button value="year">本年</el-radio-button>
-              <el-radio-button value="custom">自定义</el-radio-button>
-            </el-radio-group>
-            <el-date-picker
-              v-model="outboundDateRange"
-              type="daterange"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              size="small"
-              value-format="YYYY-MM-DD"
-              :disabled="outboundType !== 'custom'"
-              @change="loadOutboundData"
-              style="margin-left: 8px;"
-            />
-          </div>
-        </div>
+        <ChartRangeCardHeader
+          v-model:type="outboundType"
+          v-model:range="outboundDateRange"
+          title="出库分析"
+          subtitle="按时间段统计出库金额"
+          icon-class="outbound-icon-wrap"
+          @change="loadOutboundData"
+        >
+          <template #icon><ShoppingCart /></template>
+        </ChartRangeCardHeader>
       </template>
       <div ref="outboundChartRef" class="chart-container"></div>
     </el-card>
@@ -92,6 +44,7 @@ import { ref, onMounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useECharts, buildBarOption, CHART_COLORS } from '@/composables/useECharts'
 import { inportAnalysis, outboundAnalysis } from '@/api/report'
+import ChartRangeCardHeader from '@/components/ChartRangeCardHeader.vue'
 import { getDateRange } from '@/utils/dateRange'
 
 // 使用 useECharts composable
@@ -102,21 +55,6 @@ const inportType = ref('month')
 const outboundType = ref('month')
 const inportDateRange = ref<string[]>([])
 const outboundDateRange = ref<string[]>([])
-
-const onInportTypeChange = (val: string) => {
-  if (val !== 'custom') {
-    const range = getDateRange(val)
-    inportDateRange.value = [range.startDate, range.endDate]
-    loadInportData()
-  }
-}
-const onOutboundTypeChange = (val: string) => {
-  if (val !== 'custom') {
-    const range = getDateRange(val)
-    outboundDateRange.value = [range.startDate, range.endDate]
-    loadOutboundData()
-  }
-}
 
 const loadInportData = async () => {
   if (!inportDateRange.value || inportDateRange.value.length < 2) return
@@ -159,54 +97,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.card-header-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.card-header-right {
-  display: flex;
-  align-items: center;
-}
-.header-icon-wrap {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.inport-icon-wrap {
-  background: linear-gradient(135deg, var(--chart-in), var(--chart-in-soft));
-  color: #fff;
-}
-.outbound-icon-wrap {
-  background: linear-gradient(135deg, var(--chart-out), var(--chart-out-soft));
-  color: #fff;
-}
-.header-icon {
-  font-size: 18px;
-}
-.header-text-group {
-  display: flex;
-  flex-direction: column;
-}
-.header-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: #1e293b;
-}
-.header-subtitle {
-  font-size: 12px;
-  color: #94a3b8;
-}
 .chart-container {
   width: 100%;
   height: 360px;

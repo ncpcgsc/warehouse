@@ -10,6 +10,7 @@ import com.sunlee.sys.common.PaginationUtil;
 import com.sunlee.bus.entity.OperationLog;
 import com.sunlee.bus.service.ICategoryService;
 import com.sunlee.bus.service.IOperationLogService;
+import com.sunlee.bus.support.NameDupCheckSupport;
 import com.sunlee.bus.vo.CategoryVo;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
@@ -88,10 +89,7 @@ public class CategoryController {
         String trimmed = name.trim();
         categoryVo.setCatename(trimmed);
         Integer selfId = categoryVo.getId();
-        long dup = categoryService.count(new QueryWrapper<Category>()
-                .eq("catename", trimmed)
-                .ne(selfId != null, "id", selfId));
-        if (dup > 0) {
+        if (NameDupCheckSupport.exists(categoryService, "catename", trimmed, selfId)) {
             return "分类名称【" + trimmed + "】已存在，请勿重复添加";
         }
         return null;

@@ -216,25 +216,6 @@ const startPurge = async () => {
 </script>
 
 <style scoped lang="scss">
-.card-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.card-header-left {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  font-weight: 600;
-  font-size: var(--font-size-lg);
-  color: var(--text-primary);
-}
-
-.card-header-icon {
-  color: var(--primary-color);
-  font-size: 20px;
-}
 
 /* ---------- v1.8.24 清空数据区块 ---------- */
 .purge-subtitle {

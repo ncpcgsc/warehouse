@@ -329,15 +329,15 @@ const handleDelete = async (row: any) => {
   }
 }
 
+// v1.8.84 / P2：供应商 / 分类两个下拉互不依赖，原依次 await 串行等待，改为并行（各自失败互不影响）
 onMounted(async () => {
-  try {
-    const res: any = await loadAllProviderForSelect()
-    providers.value = res.data || []
-  } catch {}
-  try {
-    const res: any = await loadAllCategoryForSelect()
-    categories.value = res.data || []
-  } catch { /* 分类下拉加载失败时容错，不影响主表格功能 */ }
+  const [providerRes, categoryRes] = await Promise.allSettled([loadAllProviderForSelect(), loadAllCategoryForSelect()])
+  if (providerRes.status === 'fulfilled') {
+    providers.value = providerRes.value.data || []
+  }
+  if (categoryRes.status === 'fulfilled') {
+    categories.value = categoryRes.value.data || []
+  }
 })
 </script>
 

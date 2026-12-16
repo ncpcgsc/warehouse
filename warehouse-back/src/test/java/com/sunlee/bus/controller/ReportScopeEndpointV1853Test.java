@@ -138,12 +138,17 @@ class ReportScopeEndpointV1853Test {
     @DisplayName("T-D01-E07 静态门禁：三个端点都接入区间闸门并回显")
     void endpointsAreWired() throws IOException {
         String code = code(MAIN_JAVA.resolve("com/sunlee/bus/controller/ReportController.java"));
-        assertEquals(2, count(code, "ReportScopeGuard.summary("),
-                "两个透视汇总端点必须各接一次 summary 闸门");
+        // v1.8.84 / P2：两个透视汇总端点共用 buildPivotSummary 脚手架，summary 闸门收敛为 1 处
+        assertEquals(1, count(code, "ReportScopeGuard.summary("),
+                "透视汇总的 summary 闸门应只存在于公共脚手架");
+        assertEquals(2, count(code, "buildPivotSummary(startDate, endDate, year, month,"),
+                "两个透视汇总端点必须各接入一次公共脚手架");
         assertEquals(1, count(code, "ReportScopeGuard.query("),
                 "万能查询必须接一次 query 闸门");
-        assertEquals(3, count(code, "ReportScopeGuard.ECHO_KEY"),
-                "三个端点都必须回显生效区间");
+        assertEquals(2, count(code, "ReportScopeGuard.ECHO_KEY"),
+                "回显收敛为公共脚手架 1 处 + 万能查询 1 处");
+        assertEquals(2, count(code, "ReportScopeGuard.echo("),
+                "公共脚手架与万能查询各保留一次回显调用");
         assertTrue(code.contains("public Map<String, Object> unifiedQuery("),
                 "万能查询响应需为可追加回显键的 Map");
     }
@@ -152,8 +157,8 @@ class ReportScopeEndpointV1853Test {
     @DisplayName("★ v1.8.57 静态门禁：4 个导出端点复用查询端点，不复制区间口径")
     void exportEndpointsReuseQueryEndpoints() throws IOException {
         String code = code(MAIN_JAVA.resolve("com/sunlee/bus/controller/ReportController.java"));
-        assertEquals(2, count(code, "ReportScopeGuard.summary("),
-                "区间闸门仍只存在于两个查询端点；导出端点若复制会导致口径漂移");
+        assertEquals(1, count(code, "ReportScopeGuard.summary("),
+                "区间闸门仍只存在于公共脚手架；导出端点若复制会导致口径漂移");
         assertEquals(4, count(code, "@RequestMapping(\"export"),
                 "4 张二维表各一个导出端点");
         assertTrue(code.contains("ReportExportSupport.monthlyRows(monthlySummary(year))"));

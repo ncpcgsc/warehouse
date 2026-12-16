@@ -1,15 +1,12 @@
 package com.sunlee.bus.controller;
 
 import lombok.extern.slf4j.Slf4j;
-import com.sunlee.sys.common.CollectUtils;
 import com.sunlee.sys.common.PaginationUtil;
-
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.sunlee.bus.entity.Goods;
 import com.sunlee.bus.entity.Inport;
-import com.sunlee.bus.entity.Provider;
 import com.sunlee.bus.service.IGoodsService;
 import com.sunlee.bus.service.IInportService;
 import com.sunlee.bus.service.IOperationLogService;
@@ -211,12 +208,9 @@ public class InportController {
         queryWrapper.le(inportVo.getEndTime() != null, "inporttime", inportVo.getEndTime());
         queryWrapper.orderByDesc("inporttime");
         List<Inport> list = inportService.list(queryWrapper);
-        Set<Integer> providerIds = list.stream().map(Inport::getProviderid).filter(Objects::nonNull).collect(Collectors.toSet());
-        Set<Integer> goodsIds = list.stream().map(Inport::getGoodsid).filter(Objects::nonNull).collect(Collectors.toSet());
-        Map<Integer, String> providerMap = providerIds.isEmpty() ? Collections.emptyMap()
-                : CollectUtils.toNameMap(providerService.listByIds(providerIds), Provider::getId, Provider::getProvidername);
-        Map<Integer, Goods> goodsMap = goodsIds.isEmpty() ? Collections.emptyMap() :
-            goodsService.listByIds(goodsIds).stream().collect(Collectors.toMap(Goods::getId, Function.identity()));
+        // v1.8.84 / P3：名称/商品映射改用 NameFillSupport（与 loadInportBatch 同源），不再内联拼装
+        Map<Integer, String> providerMap = nameFillSupport.providerNameMap(NameFillSupport.collectIds(list, Inport::getProviderid));
+        Map<Integer, Goods> goodsMap = nameFillSupport.goodsMap(NameFillSupport.collectIds(list, Inport::getGoodsid));
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Inport inport : list) {
             Map<String, Object> m = new LinkedHashMap<>();

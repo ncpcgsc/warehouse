@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container">
+  <div class="page-container data-recovery-page">
     <div class="page-header animate-fade-in-up">
       <h1 class="page-header-title">备份/恢复数据</h1>
       <p class="page-header-desc">SQL 备份恢复、Excel 数据备份与覆盖导入（仅超级管理员可用）</p>

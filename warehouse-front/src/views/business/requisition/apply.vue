@@ -41,16 +41,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        class="pager"
-        v-model:current-page="page"
-        v-model:page-size="limit"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        @current-change="reload"
-        @size-change="reload"
-      />
+      <AppPagination v-model:page="page" v-model:limit="limit" :total="total" @change="reload" />
     </el-card>
 
     <!-- 提交申请弹窗 -->
@@ -199,6 +190,7 @@ import { loadAllRequisition, loadRequisitionItems, addRequisition, deleteRequisi
 import { loadAllCustomerForSelect } from '@/api/customer'
 import { loadAllGoodsForSelect, loadCurrentStockForOutbound } from '@/api/goods'
 import { useAuthStore } from '@/stores/auth'
+import AppPagination from '@/components/AppPagination.vue'
 
 const authStore = useAuthStore()
 const currentUser = computed(() => authStore.user as any)
@@ -439,7 +431,6 @@ onMounted(async () => {
 
 <style scoped>
 .toolbar { margin-bottom: 12px; }
-.pager { margin-top: 12px; justify-content: flex-end; }
 .items-toolbar { margin-bottom: 10px; display: flex; align-items: center; gap: 12px; }
 .tip { color: var(--warning-color); font-size: 12px; }
 

@@ -167,17 +167,8 @@ public class ReportController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String year,
             @RequestParam(required = false) String month) {
-        boolean defaulted = !ReportScopeGuard.hasScope(startDate, endDate, year, month);
-        String[] range = ReportScopeGuard.summary(startDate, endDate, year, month, clock);
-        String dateError = ReportBuildSupport.validateDateRange(range[0], range[1]);
-        if (dateError != null) {
-            throw new BusinessException(dateError);
-        }
-        List<Map<String, Object>> detail = reportQuerySupport.queryProviderPurchaseSummary(range[0], range[1], year, month);
-        Map<String, Object> result = ReportBuildSupport.buildPivotResult(detail, "providerName", year, month);
-        result.put(ReportScopeGuard.ECHO_KEY,
-                ReportScopeGuard.echo(range[0], range[1], year, month, defaulted));
-        return result;
+        return buildPivotSummary(startDate, endDate, year, month, "providerName",
+                range -> reportQuerySupport.queryProviderPurchaseSummary(range[0], range[1], year, month));
     }
 
     /**
@@ -191,14 +182,29 @@ public class ReportController {
             @RequestParam(required = false) String endDate,
             @RequestParam(required = false) String year,
             @RequestParam(required = false) String month) {
+        return buildPivotSummary(startDate, endDate, year, month, "deptName",
+                range -> reportQuerySupport.queryDeptSalesSummary(range[0], range[1], year, month));
+    }
+
+    /**
+     * v1.8.84 / P2：透视类汇总端点的公共脚手架（原 providerPurchaseSummary / deptOutboundSummary
+     * 各写一遍，12 行逐字相同）：解析生效区间 → 校验日期 → 取明细 → 透视 → 回显 effectiveRange。
+     * 四参数全空时兜底本月的口径不变。
+     *
+     * @param nameKey 明细行中作为行标签的键（providerName / deptName）
+     * @param query   以生效区间取明细的查询函数
+     */
+    private Map<String, Object> buildPivotSummary(String startDate, String endDate, String year, String month,
+                                                  String nameKey,
+                                                  java.util.function.Function<String[], List<Map<String, Object>>> query) {
         boolean defaulted = !ReportScopeGuard.hasScope(startDate, endDate, year, month);
         String[] range = ReportScopeGuard.summary(startDate, endDate, year, month, clock);
         String dateError = ReportBuildSupport.validateDateRange(range[0], range[1]);
         if (dateError != null) {
             throw new BusinessException(dateError);
         }
-        List<Map<String, Object>> detail = reportQuerySupport.queryDeptSalesSummary(range[0], range[1], year, month);
-        Map<String, Object> result = ReportBuildSupport.buildPivotResult(detail, "deptName", year, month);
+        List<Map<String, Object>> detail = query.apply(range);
+        Map<String, Object> result = ReportBuildSupport.buildPivotResult(detail, nameKey, year, month);
         result.put(ReportScopeGuard.ECHO_KEY,
                 ReportScopeGuard.echo(range[0], range[1], year, month, defaulted));
         return result;

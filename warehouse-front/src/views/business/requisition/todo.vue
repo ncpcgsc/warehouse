@@ -37,16 +37,7 @@
           </template>
         </el-table-column>
       </el-table>
-      <el-pagination
-        class="pager"
-        v-model:current-page="page"
-        v-model:page-size="limit"
-        :total="total"
-        :page-sizes="[10, 20, 50]"
-        layout="total, sizes, prev, pager, next"
-        @current-change="reload"
-        @size-change="reload"
-      />
+      <AppPagination v-model:page="page" v-model:limit="limit" :total="total" @change="reload" />
     </el-card>
 
     <!-- 明细查看弹窗 -->
@@ -85,6 +76,7 @@ import { useConfirm } from '@/composables/useConfirm'
 
 const { confirm } = useConfirm()
 import { loadAllRequisition, loadRequisitionItems, loadItemsBatch, confirmRequisition, rejectRequisition } from '@/api/requisition'
+import AppPagination from '@/components/AppPagination.vue'
 
 const rows = ref<any[]>([])
 const total = ref(0)
@@ -172,5 +164,4 @@ onMounted(reload)
 </script>
 
 <style scoped>
-.pager { margin-top: 12px; justify-content: flex-end; }
 </style>

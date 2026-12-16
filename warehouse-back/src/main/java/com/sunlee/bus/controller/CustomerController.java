@@ -11,6 +11,7 @@ import com.sunlee.sys.common.PaginationUtil;
 import com.sunlee.bus.entity.OperationLog;
 import com.sunlee.bus.service.ICustomerService;
 import com.sunlee.bus.service.IOperationLogService;
+import com.sunlee.bus.support.NameDupCheckSupport;
 import com.sunlee.bus.vo.CustomerVo;
 import com.sunlee.sys.common.Constast;
 import com.sunlee.sys.common.DataGridView;
@@ -75,7 +76,7 @@ public class CustomerController {
         if (customerVo.getCustomername() == null || customerVo.getCustomername().trim().isEmpty()) {
             return new ResultObj(Constast.ERROR, "部门名称不能为空");
         }
-        if (customerService.count(new QueryWrapper<Customer>().eq("customername", customerVo.getCustomername().trim())) > 0) {
+        if (NameDupCheckSupport.exists(customerService, "customername", customerVo.getCustomername().trim(), null)) {
             return new ResultObj(Constast.ERROR, "部门名称已存在：" + customerVo.getCustomername().trim());
         }
         customerService.save(customerVo);
@@ -103,9 +104,7 @@ public class CustomerController {
             if (name.isEmpty()) {
                 return new ResultObj(Constast.ERROR, "部门名称不能为空");
             }
-            long dup = customerService.count(new QueryWrapper<Customer>()
-                    .eq("customername", name).ne("id", customerVo.getId()));
-            if (dup > 0) {
+            if (NameDupCheckSupport.exists(customerService, "customername", name, customerVo.getId())) {
                 return new ResultObj(Constast.ERROR, "部门名称已存在：" + name);
             }
             customerVo.setCustomername(name);
