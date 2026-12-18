@@ -18,7 +18,7 @@
 		<java.version>21</java.version>
 		<mybatisplus.version>3.5.5</mybatisplus.version>
 		<!-- v1.8.82 / P2-5：druid 1.2.20 → 1.2.27（连接池小版本，修复期内的缺陷补丁） -->
-		<druid.version>1.2.27</druid.version>
+		<druid.version>1.2.28</druid.version>
 		<sa-token.version>1.38.0</sa-token.version>
 		<!-- v1.8.82 / P2-5：hutool 5.8.25 → 5.8.42（滞后 17 个小版本，含缺陷与安全修复） -->
 		<hutool.version>5.8.42</hutool.version>
