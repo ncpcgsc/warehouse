@@ -140,7 +140,7 @@
 			<groupId>org.apache.poi</groupId>
 			<artifactId>poi-ooxml</artifactId>
 			<!-- v1.8.79 / P1: 5.2.5 受 CVE-2025-31672 影响（OOXML 重复 zip 条目可掉包导入内容），5.4.0+ 已修复 -->
-			<version>5.4.1</version>
+			<version>6.0.1</version>
 		</dependency>
 		<!-- commons-lang3 -->
 		<dependency>
