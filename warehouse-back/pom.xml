@@ -16,7 +16,7 @@
 
 	<properties>
 		<java.version>21</java.version>
-		<mybatisplus.version>3.5.5</mybatisplus.version>
+		<mybatisplus.version>3.5.19</mybatisplus.version>
 		<!-- v1.8.82 / P2-5：druid 1.2.20 → 1.2.27（连接池小版本，修复期内的缺陷补丁） -->
 		<druid.version>1.2.27</druid.version>
 		<sa-token.version>1.38.0</sa-token.version>
