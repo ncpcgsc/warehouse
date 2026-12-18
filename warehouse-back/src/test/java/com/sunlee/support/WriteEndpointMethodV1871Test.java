@@ -55,6 +55,30 @@ class WriteEndpointMethodV1871Test extends AbstractDbTest {
             "confirm", "import", "clear", "purge", "restore", "reset", "grant", "revoke",
             "enable", "disable");
 
+    /**
+     * v1.8.84 / P2-1：<b>动词不在首位</b>的复合写端点。
+     *
+     * <p>前缀规则（{@link #WRITE_PREFIX}）只看方法名开头，于是这 9 个状态变更端点长期逃逸：
+     * {@code batchDeleteLoginfo} / {@code batchDeleteNotice} / {@code snapshot-delete} /
+     * {@code cancelOutport} / {@code cancelOutboundReturn} / {@code submitStocktaking} /
+     * {@code voidStocktaking} / {@code generateSnapshot} / {@code changePassword}。
+     * 它们全部是「写」，却仍接受 GET —— 而 Cookie 是 {@code SameSite=Lax}，
+     * Lax <b>允许顶层导航携带 Cookie</b>，一个 {@code <a href>} / {@code window.open}
+     * 即可在超管会话内触发删日志、删公告、删备份快照、作废盘点单。
+     *
+     * <p>改用「包含」匹配（而非再加前缀）：{@code batchDelete*}、{@code snapshot-delete}
+     * 这类命名无法用前缀覆盖。已逐个核对当前 123 个方法级映射：命中本表的全部是写端点，
+     * 无读端点被误伤（{@code export*}、{@code loadAll*}、{@code changeChineseToPinyin} 均不命中）。
+     */
+    private static final List<String> WRITE_KEYWORD = List.of(
+            "delete", "cancel", "submit", "void", "generate");
+
+    /**
+     * v1.8.84 / P2-1：非标准动词的写端点，无法用关键词覆盖，逐一显式登记
+     * （红线：鉴权/门禁映射不许隐式依赖推导）。
+     */
+    private static final Set<String> WRITE_EXACT = Set.of("changePassword");
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -112,7 +136,13 @@ class WriteEndpointMethodV1871Test extends AbstractDbTest {
                 return true;
             }
         }
-        return false;
+        // v1.8.84 / P2-1：复合写端点（动词不在首位）与显式登记的非标准动词
+        for (String k : WRITE_KEYWORD) {
+            if (lower.contains(k)) {
+                return true;
+            }
+        }
+        return WRITE_EXACT.contains(name);
     }
 
     private static List<Path> controllerFiles() throws IOException {
@@ -317,9 +347,17 @@ class WriteEndpointMethodV1871Test extends AbstractDbTest {
                 + "    public DataGridView loadAllDemo() { return null; }\n"
                 + "    @RequestMapping(value = \"updateDemo\", method = RequestMethod.PUT)\n"
                 + "    public ResultObj updateDemo() { return null; }\n"
+                // v1.8.84 / P2-1：历史上逃过前缀规则的复合写端点形态，必须同样被报出，
+                // 否则新增的 WRITE_KEYWORD / WRITE_EXACT 规则就是空转（红线：检测器不许空转）。
+                + "    @RequestMapping(\"batchDeleteDemo\")\n"
+                + "    public ResultObj batchDeleteDemo() { return null; }\n"
+                + "    @RequestMapping(\"cancelDemo\")\n"
+                + "    public ResultObj cancelDemo() { return null; }\n"
+                + "    @RequestMapping(\"changePassword\")\n"
+                + "    public ResultObj changePassword() { return null; }\n"
                 + "}\n";
         List<String[]> ms = parseMappings(bad);
-        assertEquals(4, ms.size(), "应解析出 4 个方法级映射，实际 " + ms.size());
+        assertEquals(7, ms.size(), "应解析出 7 个方法级映射，实际 " + ms.size());
         assertEquals("/demo/addDemo", ms.get(0)[2], "类级前缀拼接错误");
         assertEquals("RequestMapping", ms.get(0)[0]);
 
@@ -327,7 +365,8 @@ class WriteEndpointMethodV1871Test extends AbstractDbTest {
                 .filter(m -> isWriteName(m[1]))
                 .filter(m -> "RequestMapping".equals(m[0]) && !m[3].contains("method"))
                 .count();
-        assertEquals(1, unrestrictedWrite, "应只报出 addDemo 一处不限方法的写端点");
+        assertEquals(4, unrestrictedWrite,
+                "应报出 addDemo / batchDeleteDemo / cancelDemo / changePassword 四处不限方法的写端点");
         long getWrite = ms.stream()
                 .filter(m -> isWriteName(m[1]) && "GetMapping".equals(m[0]))
                 .count();
@@ -363,5 +402,19 @@ class WriteEndpointMethodV1871Test extends AbstractDbTest {
         // 读端点匿名仍应 401（拦截器生效），而不是 405
         mockMvc.perform(get("/stocktaking/loadAllStocktaking"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("T-05 ★ 复合写端点拒绝 GET：批量删日志 GET → 405（v1.8.84 补漏）")
+    void batchDeleteLoginfoRejectsGet() throws Exception {
+        mockMvc.perform(get("/loginfo/batchDeleteLoginfo").param("ids", "1"))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    @DisplayName("T-06 ★ 复合写端点拒绝 GET：整理备份快照 GET → 405（v1.8.84 补漏）")
+    void snapshotDeleteRejectsGet() throws Exception {
+        mockMvc.perform(get("/sys/backup/snapshot-delete").param("files", "x.sql"))
+                .andExpect(status().isMethodNotAllowed());
     }
 }

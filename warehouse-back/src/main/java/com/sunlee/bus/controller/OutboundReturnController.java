@@ -107,7 +107,7 @@ public class OutboundReturnController {
      * @param id
      * @return
      */
-    @RequestMapping("cancelOutboundReturn")
+    @PostMapping("cancelOutboundReturn")
     public ResultObj cancelOutboundReturn(Integer id){
         outboundReturnService.cancelOutboundReturn(id);
         User user = WebUtils.currentUserOrNull();

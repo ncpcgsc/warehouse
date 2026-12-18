@@ -120,7 +120,7 @@ public class NoticeController {
      * @param noticeVo
      * @return
      */
-    @RequestMapping("batchDeleteNotice")
+    @PostMapping("batchDeleteNotice")
     public ResultObj batchDeleteNotice(NoticeVo noticeVo){
         // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
         if (noticeVo.getIds() == null || noticeVo.getIds().length == 0) {

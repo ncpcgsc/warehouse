@@ -90,7 +90,7 @@ public class StocktakingController {
     /**
      * 提交盘点单：草稿 → 待审核（原子抢占）
      */
-    @RequestMapping("submitStocktaking")
+    @PostMapping("submitStocktaking")
     public ResultObj submitStocktaking(Integer id) {
         stocktakingService.submitStocktaking(id, currentOperatorSupport.currentName("盘点人"));
         return ResultObj.UPDATE_SUCCESS;
@@ -108,7 +108,7 @@ public class StocktakingController {
     /**
      * 作废盘点单：草稿/待审核 → 已作废（原子抢占），不动库存
      */
-    @RequestMapping("voidStocktaking")
+    @PostMapping("voidStocktaking")
     public ResultObj voidStocktaking(Integer id) {
         stocktakingService.voidStocktaking(id, currentOperatorSupport.currentName("库管员"));
         return ResultObj.UPDATE_SUCCESS;

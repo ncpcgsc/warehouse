@@ -103,7 +103,7 @@ public class DataBackupController {
      * @param files 待删除的快照文件名，多个用英文逗号分隔
      *              （文件名白名单 {@code [A-Za-z0-9_\-.]+\.sql} 不含逗号，分隔无歧义）
      */
-    @RequestMapping("snapshot-delete")
+    @PostMapping("snapshot-delete")
     public ResultObj snapshotDelete(String files) {
         if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅超级管理员可整理备份文件");

@@ -80,7 +80,7 @@ public class OutportController {
      * @param id
      * @return
      */
-    @RequestMapping("cancelOutport")
+    @PostMapping("cancelOutport")
     public ResultObj cancelOutport(Integer id){
         outportService.cancelOutport(id);
         User user = WebUtils.currentUserOrNull();

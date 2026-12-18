@@ -84,7 +84,7 @@ public class LoginfoController {
      * @param loginfoVo
      * @return
      */
-    @RequestMapping("batchDeleteLoginfo")
+    @PostMapping("batchDeleteLoginfo")
     public ResultObj batchDeleteLoginfo(LoginfoVo loginfoVo) {
         // v1.5.1: ids 为 null 时 for 循环 NPE、为空数组时 removeByIds 生成非法 IN ()，入口短路
         if (loginfoVo.getIds() == null || loginfoVo.getIds().length == 0) {

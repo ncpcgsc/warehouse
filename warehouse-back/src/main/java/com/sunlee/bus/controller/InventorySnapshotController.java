@@ -162,7 +162,7 @@ public class InventorySnapshotController {
         return new ResultObj(200, "已删除 " + date + " 的库存快照（" + deleted + " 行）");
     }
 
-    @RequestMapping("generateSnapshot")
+    @PostMapping("generateSnapshot")
     public ResultObj generateSnapshot(String snapshotDate) {
         if (snapshotDate == null || snapshotDate.isEmpty()) {
             snapshotDate = LocalDate.now(clock).format(DateTimeFormatter.ISO_LOCAL_DATE);

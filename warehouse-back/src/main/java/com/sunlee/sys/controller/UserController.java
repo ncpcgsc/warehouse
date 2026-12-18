@@ -321,7 +321,7 @@ public class UserController {
         return ResultObj.DISPATCH_SUCCESS;
     }
 
-    @RequestMapping("changePassword")
+    @PostMapping("changePassword")
     public ResultObj changePassword(String oldPassword, String newPwdOne, String newPwdTwo) {
         return userCredentialSupport.changePassword(oldPassword, newPwdOne, newPwdTwo);
     }
