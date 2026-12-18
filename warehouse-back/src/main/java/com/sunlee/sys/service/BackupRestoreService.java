@@ -132,9 +132,9 @@ public class BackupRestoreService {
         return restoreService.execute(rawCode, file, ackRisk);
     }
 
-    /** @see SnapshotRestoreService#restoreLegacy(String, boolean) */
-    public Map<String, Object> restoreLegacy(String file, boolean ackRisk) {
-        return restoreService.restoreLegacy(file, ackRisk);
+    /** @see SnapshotRestoreService#restoreLegacy(String, String, boolean) */
+    public Map<String, Object> restoreLegacy(String rawPwd, String file, boolean ackRisk) {
+        return restoreService.restoreLegacy(rawPwd, file, ackRisk);
     }
 
     /** @see SnapshotCleanupService#deleteSnapshots(List) */

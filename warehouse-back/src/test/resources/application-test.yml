@@ -12,6 +12,14 @@
 #       需要指向其他测试库时：
 #         export TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3307 TEST_DB_USER=root TEST_DB_PASSWORD=test TEST_DB_NAME=warehouse_test
 #
+#       v1.8.84 / P2-4：TEST_DB_PASSWORD 去掉默认值（原为 123456），改为 fail-closed。
+#       与生产 application.yml 的 v1.8.69 / P1-3 处置同源：仓库与安装包同包分发，
+#       弱口令默认值一旦被复用（测试库口令与现场库相同是常见做法）即等于泄露现场凭证；
+#       更危险的是「忘记设环境变量」会**静默**连上一个弱口令实例。
+#       现改为缺失即启动失败。本地跑测试前需显式导出：
+#         export TEST_DB_PASSWORD=<本机测试库口令>
+#       CI 已在 .github/workflows/ci.yml 中显式注入，无需改动。
+#
 # 注意：AbstractDbTest 的 @BeforeEach 守卫会断言当前 schema 不是生产库名 warehouse，
 #       误连即 FAIL。请勿把 TEST_DB_NAME 设为 warehouse。
 
@@ -21,7 +29,8 @@ spring:
       driver-class-name: com.mysql.cj.jdbc.Driver
       url: jdbc:mysql://${TEST_DB_HOST:127.0.0.1}:${TEST_DB_PORT:3306}/${TEST_DB_NAME:warehouse_test}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia%2FShanghai&useSSL=false&rewriteBatchedStatements=true
       username: ${TEST_DB_USER:root}
-      password: ${TEST_DB_PASSWORD:123456}
+      # v1.8.84 / P2-4：无默认值，缺失即启动失败（见文件头说明）
+      password: ${TEST_DB_PASSWORD}
       max-active: 5
       min-idle: 1
       initial-size: 1

@@ -147,8 +147,30 @@ public class SnapshotRestoreService {
 
     /**
      * 历史接口 {@code /sys/backup/restore} 的入口。
+     *
+     * <p><b>v1.8.84 / P2-1：补登录密码二次校验</b>。修复前本入口只做
+     * {@code requireLogin()} + 控制器层超管判断，是全项目<b>唯一</b>一条
+     * 「无需再次证明身份即可覆盖全库」的路径：超管会话一旦被借用
+     * （离开工位未锁屏 / 会话被劫持），单次 POST 即可用任意快照覆盖生产数据，
+     * 而 {@code restore-plan} + {@code restore-execute} 这条主路径有
+     * 「密码 + 一次性确认码」两道闸门 —— 同一业务动作出现两种安全口径。
+     *
+     * <p>校验放在闸门<b>之前</b>：密码错误时不应占用单飞锁，更不应触发
+     * 恢复前强制快照。密码口径与 {@link #buildPlan} 完全同源
+     * （同一个 {@link PasswordVerifyService}），不引入第二套判定。
+     *
+     * @param rawPwd  操作者本人登录密码（缺失即拒绝，fail-closed）
+     * @param file    目标快照文件名（仅文件名）
+     * @param ackRisk 是否已确认「数据大幅缩水」风险
      */
-    public Map<String, Object> restoreLegacy(String file, boolean ackRisk) {
+    public Map<String, Object> restoreLegacy(String rawPwd, String file, boolean ackRisk) {
+        if (rawPwd == null || rawPwd.isEmpty()) {
+            throw new BusinessException("请输入登录密码");
+        }
+        if (!passwordVerifyService.matchesCurrentUser(rawPwd)) {
+            log.warn("[从快照恢复] 历史接口登录密码校验失败");
+            throw new BusinessException("登录密码不正确，请重新输入");
+        }
         // v1.8.51 / CON-08：历史接口无确认码，但同样必须受单飞闸门约束
         return maintenanceGate.runExclusive("从快照恢复（历史接口）", () -> {
             SnapshotSupport.requireLogin();

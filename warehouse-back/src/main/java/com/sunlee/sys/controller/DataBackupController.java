@@ -158,21 +158,37 @@ public class DataBackupController {
     }
 
     /**
-     * 历史入口：从指定备份文件恢复数据库（无一次性确认码，仅保留密码/风险/快照三道检查中的后两道）。
+     * 历史入口：从指定备份文件恢复数据库。
      *
      * <p>v1.8.26 起页面统一走 {@link #restorePlan} + {@link #restoreExecute}；
      * 本接口为兼容既有脚本与书签而保留，并补了风险拦截
      * （{@code ackRisk} 为 true 才允许恢复被判为"数据大幅缩水"的快照）。
      *
-     * @param file    备份文件名（仅文件名，禁止路径）
-     * @param ackRisk 是否已确认风险
+     * <p><b>v1.8.84 / P2-1：补登录密码二次校验</b>。修复前本入口是全项目唯一
+     * 一条「仅凭会话即可覆盖全库」的路径 —— 超管会话被借用（未锁屏 / 被劫持）时，
+     * 单次 POST 即可用任意快照覆盖生产数据，而主路径有「密码 + 一次性确认码」
+     * 两道闸门。本次把密码校验下沉到 {@code restoreLegacy} 内部（与
+     * {@code buildPlan} 同一个 {@code PasswordVerifyService}，口径只有一份），
+     * 控制器只负责传参，不再各自判定。
+     *
+     * <p>契约变化：调用方必须多传一个 {@code password} 形参；缺失或不正确时
+     * {@code restoreLegacy} 抛 {@code BusinessException}，走全局异常处理器返回
+     * HTTP 200 + {@code code=-1} + 可读提示（与 {@code restore-plan} 密码错误
+     * 完全同源）。密码走表单体、不进 query，异常日志只记 query，故不会落盘。
+     * 前端 {@code restoreBackup()} 签名同步更新；页面自 v1.8.26 起已不调用本接口，
+     * 故无界面回归。
+     *
+     * @param password 操作者本人登录密码
+     * @param file     备份文件名（仅文件名，禁止路径）
+     * @param ackRisk  是否已确认风险
      */
     @PostMapping("restore")
-    public ResultObj restore(String file, Boolean ackRisk) {
+    public ResultObj restore(String password, String file, Boolean ackRisk) {
         if (!WebUtils.isSuperAdmin()) {
             return new ResultObj(Constast.ERROR, "权限不足，仅管理员可恢复数据");
         }
-        Map<String, Object> result = backupRestoreService.restoreLegacy(file, Boolean.TRUE.equals(ackRisk));
+        Map<String, Object> result = backupRestoreService.restoreLegacy(
+                password, file, Boolean.TRUE.equals(ackRisk));
         return wrap(result);
     }
 

@@ -52,7 +52,11 @@ export function executeRestore(code: string, file: string, ackRisk: boolean) {
  * 页面自 v1.8.26 起统一走 createRestorePlan + executeRestore，此处仅供兼容保留。
  *
  * v1.8.79 / P0：恢复类入口统一走表单体，避免后续有人在此处误传凭据到 query。
+ *
+ * v1.8.84 / P2-1：补 password 形参。修复前后端该入口只校验登录态 + 超管，
+ * 是全项目唯一「仅凭会话即可覆盖全库」的路径；现与 restore-plan 同口径要求
+ * 本人登录密码，签名同步变更（无页面调用本函数，仅兼容脚本）。
  */
-export function restoreBackup(file: string, ackRisk = false) {
-  return request.post('/sys/backup/restore', { file, ackRisk })
+export function restoreBackup(password: string, file: string, ackRisk = false) {
+  return request.post('/sys/backup/restore', { password, file, ackRisk })
 }

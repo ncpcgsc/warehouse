@@ -51,11 +51,12 @@ describe('恢复接口凭据传输（P0 闸门）', () => {
   })
 
   it('★ restoreBackup：历史入口同样不放 query（防止后续误传凭据）', async () => {
-    await restoreBackup('pre-import_20261210.sql', false)
+    await restoreBackup('MyP@ssw0rd', 'pre-import_20261210.sql', false)
 
     const [url, body, config] = postMock.mock.calls[0] as any[]
     expect(url).toBe('/sys/backup/restore')
-    expect(body).toEqual({ file: 'pre-import_20261210.sql', ackRisk: false })
+    // v1.8.84 / P2-1：历史入口补登录密码二次校验，body 必须带 password
+    expect(body).toEqual({ password: 'MyP@ssw0rd', file: 'pre-import_20261210.sql', ackRisk: false })
     expect(config).toBeUndefined()
   })
 

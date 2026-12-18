@@ -38,7 +38,17 @@ SELECT (SELECT SUM(number) FROM warehouse_test.bus_stock)  AS sum_stock,
 | `TEST_DB_PORT` | 3306 | |
 | `TEST_DB_NAME` | **warehouse_test** | 勿设为 warehouse（守卫会 FAIL） |
 | `TEST_DB_USER` | root | |
-| `TEST_DB_PASSWORD` | 123456 | |
+| `TEST_DB_PASSWORD` | **无默认值（v1.8.84 / P2-4）** | 必须显式导出，缺失即启动失败 |
+
+> **v1.8.84 / P2-4**：`TEST_DB_PASSWORD` 去掉默认值（原为 `123456`），与生产
+> `application.yml` 的 v1.8.69 / P1-3 处置同源 —— 弱口令默认值随仓库分发，
+> 且「忘记设环境变量」会静默连上弱口令实例。本地跑测试前请先导出：
+
+```bash
+export TEST_DB_PASSWORD=<本机测试库口令>
+```
+
+CI 已在 `.github/workflows/ci.yml` 中显式注入 `TEST_DB_PASSWORD`，无需改动。
 
 ## 四、Testcontainers 路径（T1-②，中期，待 Docker 就绪）
 
