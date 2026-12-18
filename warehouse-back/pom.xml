@@ -21,7 +21,7 @@
 		<druid.version>1.2.27</druid.version>
 		<sa-token.version>1.38.0</sa-token.version>
 		<!-- v1.8.82 / P2-5：hutool 5.8.25 → 5.8.42（滞后 17 个小版本，含缺陷与安全修复） -->
-		<hutool.version>5.8.42</hutool.version>
+		<hutool.version>5.8.48</hutool.version>
 		<!--
 		  v1.8.82 / P2-5：显式钉 connector 9.5.0。
 		  此前未声明版本，由 Spring Boot 3.5.5 BOM 管 9.4.0；显式钉版避免 BOM 随
