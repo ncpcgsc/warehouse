@@ -89,8 +89,8 @@ def self_test() -> int:
         print(f"[self-test] 坏样本未被拦下：{label}", file=sys.stderr)
         return 1
     real = resolve()
-    if real["flat"] != "1883":
-        print(f"[self-test] 当前仓库版本不是 1.8.83（{real['version']}），请核对基线", file=sys.stderr)
+    if real["flat"] != "1884":
+        print(f"[self-test] 当前仓库版本不是 1.8.84（{real['version']}），请核对基线", file=sys.stderr)
         return 1
     print(f"[package_config] self-test PASS：{len(cases)} 坏样本 + 当前仓库 {real['version']}")
     return 0
