@@ -369,7 +369,10 @@ onMounted(async () => {
     const [cRes, gRes] = await Promise.all([loadAllCustomerForSelect(), loadAllGoodsForSelect()])
     customers.value = (cRes as unknown as { data?: Customer[] }).data || []
     goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。仅补诊断日志，不改变 UI 行为（reload 仍照常执行）。
+    console.warn('调拨页加载部门/商品下拉失败:', e)
+  }
   reload()
 })
 </script>

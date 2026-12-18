@@ -278,7 +278,11 @@ const loadOptions = async () => {
     goodsOptions.value = (gRes as unknown as OptionResponse<GoodsOption>).data || []
     providerOptions.value = (pRes as unknown as OptionResponse<ProviderOption>).data || []
     customerOptions.value = (cRes as unknown as OptionResponse<CustomerOption>).data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。三个下拉任一失败都会让整个 Promise.all 拒绝，
+    // 过滤条件静默为空 —— 排查时无从判断是哪个接口挂了，故补诊断日志。
+    console.warn('综合查询页加载下拉选项失败:', e)
+  }
 }
 
 onMounted(() => {

@@ -71,7 +71,10 @@ onMounted(async () => {
     const [pRes, gRes] = await Promise.all([loadAllProviderForSelect(), loadAllGoodsForSelect()])
     providers.value = (pRes as any).data || []
     goodsList.value = (gRes as any).data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。仅补诊断日志，不改变 UI 行为。
+    console.warn('退货页加载供应商/商品下拉失败:', e)
+  }
 })
 </script>
 

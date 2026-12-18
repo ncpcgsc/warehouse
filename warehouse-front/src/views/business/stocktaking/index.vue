@@ -126,6 +126,8 @@ import {
 } from '@/api/stocktaking'
 import { usePermission } from '@/composables/usePermission'
 import AppPagination from '@/components/AppPagination.vue'
+// v1.8.84 / P2-5：页面内 any 收敛为具名类型（契约类型已由 api/stocktaking.ts 导出）
+import type { StocktakingItemRecord, StocktakingQuery, StocktakingRecord } from '@/api/stocktaking'
 
 const { hasPermission } = usePermission()
 const canCreate = computed(() => hasPermission('stocktaking:create'))
@@ -135,7 +137,7 @@ const canAdjust = computed(() => hasPermission('stocktaking:adjust'))
 const canVoid = computed(() => hasPermission('stocktaking:void'))
 const canDelete = computed(() => hasPermission('stocktaking:delete'))
 
-const rows = ref<any[]>([])
+const rows = ref<StocktakingRecord[]>([])
 const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
@@ -153,22 +155,24 @@ const formRules = {
 
 const itemsVisible = ref(false)
 const currentId = ref(0)
-const currentHead = ref<any>(null)
-const itemRows = ref<any[]>([])
+const currentHead = ref<StocktakingRecord | null>(null)
+const itemRows = ref<StocktakingItemRecord[]>([])
 
 function statusText(s: number) {
   return s === 0 ? '草稿' : s === 1 ? '待审核' : s === 2 ? '已审核' : '已作废'
 }
-function statusType(s: number): any {
+function statusType(s: number): 'info' | 'warning' | 'success' | 'danger' {
   return s === 0 ? 'info' : s === 1 ? 'warning' : s === 2 ? 'success' : 'danger'
 }
 
 async function reload() {
   loading.value = true
   try {
-    const params: any = { page: page.value, limit: limit.value }
+    const params: StocktakingQuery = { page: page.value, limit: limit.value }
     if (filters.status !== null) params.status = filters.status
-    const res: any = await loadAllStocktaking(params)
+    const res = await loadAllStocktaking(params) as unknown as {
+      data?: StocktakingRecord[]; count?: number; total?: number
+    }
     rows.value = res.data || []
     total.value = res.count || res.total || 0
   } catch {
@@ -195,7 +199,7 @@ async function submit() {
   } catch { return }
   submitting.value = true
   try {
-    const res: any = await addStocktaking({ title: form.title, remark: form.remark })
+    const res = await addStocktaking({ title: form.title, remark: form.remark }) as unknown as { code?: number; msg?: string }
     if (res.code === 200) {
       ElMessage.success('盘点单已创建，请录入实盘数量')
       addVisible.value = false
@@ -210,11 +214,11 @@ async function submit() {
   }
 }
 
-async function openItems(row: any) {
+async function openItems(row: StocktakingRecord) {
   currentId.value = row.id
   currentHead.value = row
   try {
-    const res: any = await loadStocktakingItems(row.id)
+    const res = await loadStocktakingItems(row.id) as unknown as { data?: StocktakingItemRecord[] }
     const list = res.data || []
     // v1.7.1：实盘数量默认为账面数量 —— 草稿态未录入的行先在界面上预填（可改），
     // 持久化用「未盘明细按账面数量填充」按钮（后端只写 realnumber IS NULL 的行）
@@ -233,23 +237,23 @@ async function openItems(row: any) {
 /** 未盘明细按账面数量填充（后端持久化，仅 realnumber 为空的行） */
 async function fillByBook() {
   await ElMessageBox.confirm('将所有未录入的明细实盘数量默认为账面数量？已手工录入的行保持不变。', '按账面数量填充', { type: 'warning' })
-  const res: any = await fillRealNumberByBook(currentId.value)
+  const res = await fillRealNumberByBook(currentId.value) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success(res.msg || '已填充')
     // 重新加载明细并保持预填显示
-    const r: any = await loadStocktakingItems(currentId.value)
+    const r = await loadStocktakingItems(currentId.value) as unknown as { data?: StocktakingItemRecord[] }
     itemRows.value = r.data || []
   } else {
     ElMessage.error(res.msg || '填充失败')
   }
 }
 
-async function saveReal(row: any) {
+async function saveReal(row: StocktakingItemRecord) {
   if (row.realnumber == null || row.realnumber < 0) {
     ElMessage.warning('实盘数量不合法')
     return
   }
-  const res: any = await updateRealNumber(currentId.value, row.id, row.realnumber)
+  const res = await updateRealNumber(currentId.value, row.id, row.realnumber) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已保存')
   } else {
@@ -257,9 +261,9 @@ async function saveReal(row: any) {
   }
 }
 
-async function handleSubmit(row: any) {
+async function handleSubmit(row: StocktakingRecord) {
   await ElMessageBox.confirm(`提交盘点单 #${row.id}「${row.title}」？提交后待库管员审核。`, '提交盘点', { type: 'warning' })
-  const res: any = await submitStocktaking(row.id)
+  const res = await submitStocktaking(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已提交')
     reload()
@@ -268,12 +272,12 @@ async function handleSubmit(row: any) {
   }
 }
 
-async function handleAudit(row: any) {
+async function handleAudit(row: StocktakingRecord) {
   await ElMessageBox.confirm(
     `审核盘点单 #${row.id}「${row.title}」？将按盈亏差额（实盘-账面）自动调整库存，不可撤销。`,
     '审核调账', { type: 'warning', confirmButtonText: '确认调账' }
   )
-  const res: any = await auditStocktaking(row.id)
+  const res = await auditStocktaking(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已审核并调账')
     itemsVisible.value = false
@@ -283,9 +287,9 @@ async function handleAudit(row: any) {
   }
 }
 
-async function handleVoid(row: any) {
+async function handleVoid(row: StocktakingRecord) {
   await ElMessageBox.confirm(`作废盘点单 #${row.id}「${row.title}」？（不调整库存）`, '作废', { type: 'warning' })
-  const res: any = await voidStocktaking(row.id)
+  const res = await voidStocktaking(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已作废')
     reload()
@@ -294,9 +298,9 @@ async function handleVoid(row: any) {
   }
 }
 
-async function handleDelete(row: any) {
+async function handleDelete(row: StocktakingRecord) {
   await ElMessageBox.confirm('确认删除该盘点单？', '提示', { type: 'warning' })
-  const res: any = await deleteStocktaking(row.id)
+  const res = await deleteStocktaking(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已删除')
     reload()

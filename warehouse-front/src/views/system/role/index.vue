@@ -119,7 +119,11 @@ const handleAssignPermission = async (row: any) => {
     permTree.value = buildTree(nodes, 0)
     checkedKeys.value = nodes.filter((n: any) => n.checkArr === '1').map((n: any) => n.id)
     permDialogVisible.value = true
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。加载失败时权限弹窗不会打开（全局拦截器已弹错误提示），
+    // 此处只补诊断日志，便于定位是权限树接口还是角色 id 的问题。
+    console.warn('加载角色权限树失败:', e)
+  }
 }
 
 const buildTree = (nodes: any[], parentId: number): any[] => {

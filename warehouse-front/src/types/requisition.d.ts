@@ -62,3 +62,45 @@ export type RequisitionQuery = Partial<Requisition> & {
 export type RequisitionPayload = Omit<Partial<Requisition>, 'items'> & {
   items: RequisitionItem[]
 }
+
+/**
+ * v1.8.84 / P2-5：请购申请页「新增表单」里的明细行。
+ *
+ * <p>与 {@link RequisitionItem} 的差别：这是**页面编辑态**的行，比落库结构多两个
+ * 只在前端使用的字段——{@code stock}（选货时带出的现有库存，用于提交前的超库存校验）
+ * 与展示用的 {@code productcode}/{@code goodsname}/{@code size}。
+ * 提交时由 {@code submit()} 显式挑出 4 个字段构造 {@link RequisitionPayload}，
+ * 故这两个前端字段不会进请求体。
+ */
+export interface RequisitionFormItem {
+  goodsid: number
+  productcode?: string
+  goodsname?: string
+  size?: string
+  /** 现有库存（选货时带出，仅用于前端超库存校验，不提交） */
+  stock: number
+  saleprice: number | null
+  number: number
+  remark: string
+}
+
+/**
+ * v1.8.84 / P2-5：现有库存表行（{@code /goods/loadCurrentStockForOutbound} 返回）。
+ *
+ * <p>一行 = 一种物料；{@code stockNumber} 是「Σ入库 − Σ出库」聚合后的现有库存，
+ * 与调拨页 {@code filteredGoods} 的聚合口径同源。其余金额字段由后端一并算出，
+ * 页面只做展示。
+ */
+export interface StockRow {
+  goodsId: number
+  productcode?: string
+  goodsname?: string
+  size?: string
+  goodspackage?: string
+  /** 现有库存合计 */
+  stockNumber: number
+  /** 平均价格（后端算出，仅展示） */
+  avgPrice?: number | null
+  /** 库存金额（后端算出，仅展示） */
+  stockAmount?: number | null
+}

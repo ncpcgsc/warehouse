@@ -193,7 +193,10 @@ const handleExport = async (row: any) => {
   try {
     const blob: any = await exportSnapshot(row.snapshotDate)
     downloadBlob(blob, '库存快照_' + row.snapshotDate + '.xlsx')
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。全局拦截器已弹提示，此处只补诊断日志。
+    console.warn('导出库存快照失败:', e)
+  }
 }
 
 /* ---------- 删除（高危：历史留档不可重算） ---------- */

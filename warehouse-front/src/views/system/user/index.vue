@@ -158,18 +158,39 @@ import { loadAllUser, addUser, updateUser, deleteUser, resetPwd, changeChineseTo
 import { loadDeptManagerLeftTreeJson } from '@/api/dept'
 import { loadAllCustomerForSelect } from '@/api/customer'
 import { getImageUrl } from '@/api/file'
+// v1.8.84 / P2-5：页面内 any 收敛为具名类型（写法沿用调拨页 transfer/index.vue）
+import type { User, UserPayload } from '@/types/user'
+import type { Dept } from '@/types/dept'
+import type { Role } from '@/types/role'
+import type { Customer } from '@/types/customer'
+
+/**
+ * 部门树节点：后端 {@code loadDeptManagerLeftTreeJson} 返回的是带 children 的树形结构，
+ * {@link Dept} 只描述单行，故此处扩展出 children。
+ */
+interface DeptTreeNode extends Dept {
+  children?: DeptTreeNode[]
+}
+
+/**
+ * 角色分配弹窗的行：后端 {@code initRoleByUserId} 在 Role 字段之外
+ * 额外回填 {@code LAY_CHECKED}（该用户是否已拥有此角色），用于回显勾选。
+ */
+interface RoleWithChecked extends Role {
+  LAY_CHECKED?: boolean
+}
 
 const tableRef = ref()
 const dialogRef = ref()
 const roleTableRef = ref()
 const isEdit = ref(false)
-const deptTree = ref<any[]>([])
-const deptUsers = ref<any[]>([])
-const customers = ref<any[]>([])
-const allRoles = ref<any[]>([])
+const deptTree = ref<DeptTreeNode[]>([])
+const deptUsers = ref<User[]>([])
+const customers = ref<Customer[]>([])
+const allRoles = ref<RoleWithChecked[]>([])
 const roleDialogVisible = ref(false)
 const currentUserId = ref(0)
-const selectedRoles = ref<any[]>([])
+const selectedRoles = ref<RoleWithChecked[]>([])
 
 const searchParams = reactive({ name: '', address: '', deptid: null as number | null })
 
@@ -181,7 +202,7 @@ const userRules = {
 const handleSearch = () => tableRef.value?.reload()
 const handleReset = () => { searchParams.name = ''; searchParams.address = ''; searchParams.deptid = null }
 const handleAdd = () => { isEdit.value = false; dialogRef.value?.open({ sex: 1, available: 1, ordernum: 1, imgpath: '' }, false) }
-const handleEdit = (row: any) => { isEdit.value = true; dialogRef.value?.open(row, true) }
+const handleEdit = (row: User) => { isEdit.value = true; dialogRef.value?.open(row, true) }
 /**
  * v1.8.60：新建用户不再使用固定初始口令。
  * 后端未收到显式密码时会生成随机初始口令，并在响应 data 中一次性返回；
@@ -195,60 +216,68 @@ const showTempPwd = async (title: string, tempPwd: string) => {
   )
 }
 
-const handleSubmitApi = async (data: any) => {
+const handleSubmitApi = async (data: UserPayload) => {
   if (isEdit.value) return updateUser(data)
-  const res: any = await addUser(data)
+  const res = await addUser(data) as unknown as { code?: number; data?: string }
   if (res.code === 200 && res.data) await showTempPwd('用户已创建', res.data)
   return res
 }
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: User) => {
   if (!await confirm('确认删除该用户？')) return
   await deleteUser(row.id)
   tableRef.value?.reload()
 }
 
-const handleResetPwd = async (row: any) => {
+const handleResetPwd = async (row: User) => {
   if (!await confirm(`确认重置 ${row.name} 的密码？系统将生成随机临时密码，原密码立即失效。`)) return
-  const res: any = await resetPwd(row.id)
+  const res = await resetPwd(row.id) as unknown as { code?: number; data?: string }
   if (res.code === 200) {
     if (res.data) await showTempPwd('密码已重置', res.data)
     else ElMessage.success('重置成功')
   }
 }
 
-const handleNameChange = async (formData: any) => {
+const handleNameChange = async (formData: UserPayload) => {
   if (formData.name && !formData.loginname) {
     try {
-      const res: any = await changeChineseToPinyin(formData.name)
+      const res = await changeChineseToPinyin(formData.name) as unknown as { value?: string }
       if (res.value) formData.loginname = res.value
-    } catch {}
+    } catch (e) {
+      // v1.8.84 / P2-3：原为空 catch。拼音转换失败不阻断建用户（loginname 可手填），
+      // 属有意降级；补诊断日志只为让「自动填充没生效」可定位，不改变 UI 行为。
+      console.warn('姓名转拼音失败，登录名需手工填写:', e)
+    }
   }
 }
 
-const handleAssignRole = async (row: any) => {
+const handleAssignRole = async (row: User) => {
   currentUserId.value = row.id
   try {
-    const res: any = await initRoleByUserId(row.id)
+    const res = await initRoleByUserId(row.id) as unknown as { data?: RoleWithChecked[] }
     allRoles.value = res.data || []
     // 设置已选中
     roleDialogVisible.value = true
     await nextTick()
-    allRoles.value.forEach((r: any) => {
+    allRoles.value.forEach((r: RoleWithChecked) => {
       if (r.LAY_CHECKED === true) {
         roleTableRef.value?.toggleRowSelection(r, true)
       }
     })
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。加载失败时角色弹窗不会打开（全局拦截器已弹提示），
+    // 此处只补诊断日志。
+    console.warn('加载用户角色列表失败:', e)
+  }
 }
 
-const handleRoleSelectionChange = (rows: any[]) => {
+const handleRoleSelectionChange = (rows: RoleWithChecked[]) => {
   selectedRoles.value = rows
 }
 
 const handleSaveUserRole = async () => {
-  const ids = selectedRoles.value.map((r: any) => r.id)
-  const res: any = await saveUserRole(currentUserId.value, ids)
+  const ids = selectedRoles.value.map((r: RoleWithChecked) => r.id)
+  const res = await saveUserRole(currentUserId.value, ids) as unknown as { code?: number }
   if (res.code === 200) {
     ElMessage.success('分配成功')
     roleDialogVisible.value = false
@@ -257,13 +286,19 @@ const handleSaveUserRole = async () => {
 
 onMounted(async () => {
   try {
-    const res: any = await loadDeptManagerLeftTreeJson()
+    const res = await loadDeptManagerLeftTreeJson() as unknown as { data?: DeptTreeNode[] }
     deptTree.value = res.data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。两个 try 各自独立（部门树挂了不影响部门下拉），
+    // 补日志后可直接区分是哪一路失败。
+    console.warn('用户页加载部门树失败:', e)
+  }
   try {
-    const cRes: any = await loadAllCustomerForSelect()
+    const cRes = await loadAllCustomerForSelect() as unknown as { data?: Customer[] }
     customers.value = cRes.data || []
-  } catch {}
+  } catch (e) {
+    console.warn('用户页加载部门下拉失败:', e)
+  }
 })
 </script>
 

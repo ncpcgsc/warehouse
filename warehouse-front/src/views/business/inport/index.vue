@@ -360,7 +360,11 @@ const handleExportTemplate = async () => {
   try {
     const blob = (await exportInportTemplate()) as unknown as Blob
     downloadBlob(blob, '入库数据导入模板.xlsx')
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch，异常对象被丢弃，排障时无从定位。
+    // 全局响应拦截器已统一弹错误提示，这里只补诊断日志，不改变 UI 行为。
+    console.warn('下载入库导入模板失败:', e)
+  }
 }
 
 const handleDelete = async (row: Inport) => {
@@ -516,7 +520,11 @@ onMounted(async () => {
     const [pRes, gRes] = await Promise.all([loadAllProviderForSelect(), loadAllGoodsForSelect()])
     providers.value = (pRes as unknown as { data?: Provider[] }).data || []
     goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。下拉数据加载失败时页面仍可用（表格不受影响），
+    // 故不额外弹窗，仅补诊断日志便于定位是哪个接口挂了。
+    console.warn('入库页加载供应商/商品下拉失败:', e)
+  }
 })
 </script>
 

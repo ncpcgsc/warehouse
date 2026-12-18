@@ -571,7 +571,10 @@ const handleExportTemplate = async () => {
   try {
     const blob = (await exportOutboundTemplate()) as unknown as Blob
     downloadBlob(blob, '出库数据导入模板.xlsx')
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch，异常对象被丢弃。全局拦截器已弹提示，此处只补诊断日志。
+    console.warn('下载出库导入模板失败:', e)
+  }
 }
 
 const handleDelete = async (row: Outbound) => {
@@ -688,7 +691,10 @@ onMounted(async () => {
     const [cRes, gRes] = await Promise.all([loadAllCustomerForSelect(), loadAllGoodsForSelect()])
     customers.value = (cRes as unknown as { data?: Customer[] }).data || []
     goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。仅补诊断日志，不改变 UI 行为。
+    console.warn('出库页加载部门/商品下拉失败:', e)
+  }
 })
 </script>
 

@@ -93,7 +93,11 @@ onMounted(async () => {
   try {
     const res: any = await getNowUser()
     form.value = res || {}
-  } catch {}
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。加载失败时个人资料表单会停在空值（全局拦截器已弹提示），
+    // 此处只补诊断日志，不改变 UI 行为。
+    console.warn('加载当前用户资料失败:', e)
+  }
 })
 </script>
 

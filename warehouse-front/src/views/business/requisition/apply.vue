@@ -191,14 +191,20 @@ import { loadAllCustomerForSelect } from '@/api/customer'
 import { loadAllGoodsForSelect, loadCurrentStockForOutbound } from '@/api/goods'
 import { useAuthStore } from '@/stores/auth'
 import AppPagination from '@/components/AppPagination.vue'
+// v1.8.84 / P2-5：页面内 any 收敛为具名类型（写法沿用调拨页 transfer/index.vue）
+import type { Requisition, RequisitionFormItem, RequisitionItem, RequisitionQuery, StockRow } from '@/types/requisition'
+import type { Customer } from '@/types/customer'
+import type { Goods as GoodsEntity } from '@/types/goods'
 
 const authStore = useAuthStore()
-const currentUser = computed(() => authStore.user as any)
+// authStore.user 已是 User | null；原 `as any` 是为了读 customerid（User 上确无此字段，
+// 部门用户绑定关系由后端返回），这里改为结构化窄化，只声明页面真正读到的字段。
+const currentUser = computed(() => authStore.user as { customerid?: number | null } | null)
 const isKeeper = computed(() => (authStore.permissions || []).includes('requisition:confirm'))
 // 部门用户（已绑定领用部门且非库管员）：部门固定
 const deptLocked = computed(() => !!currentUser.value?.customerid && !isKeeper.value)
 
-const rows = ref<any[]>([])
+const rows = ref<Requisition[]>([])
 const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
@@ -208,12 +214,12 @@ const sortOrder = ref('')
 
 const filters = reactive({ status: null as number | null })
 
-const customers = ref<any[]>([])
-const goodsList = ref<any[]>([])
+const customers = ref<Customer[]>([])
+const goodsList = ref<GoodsEntity[]>([])
 
 const addVisible = ref(false)
 const submitting = ref(false)
-const form = reactive({ customerid: null as number | null, remark: '', items: [] as any[] })
+const form = reactive({ customerid: null as number | null, remark: '', items: [] as RequisitionFormItem[] })
 const formRef = ref<FormInstance>()
 const formRules = {
   customerid: [{ required: true, message: '请选择领用部门', trigger: 'change' }]
@@ -223,29 +229,29 @@ const goodsVisible = ref(false)
 const goodsKey = ref('')
 const itemsVisible = ref(false)
 const currentId = ref(0)
-const currentHead = ref<any>(null)
-const itemRows = ref<any[]>([])
+const currentHead = ref<Requisition | null>(null)
+const itemRows = ref<RequisitionItem[]>([])
 
 /** 现有库存表（一行 = 一种物料，现有库存数量 = Σ入库 − Σ出库） */
-const stockRows = ref<any[]>([])
+const stockRows = ref<StockRow[]>([])
 const stockLoading = ref(false)
 const stockTotal = ref(0)
 const stockPage = ref(1)
 const stockLimit = ref(20)
 const stockPageSum = computed(() =>
-  stockRows.value.reduce((s: number, r: any) => s + Number(r.stockNumber || 0), 0))
+  stockRows.value.reduce((s: number, r: StockRow) => s + Number(r.stockNumber || 0), 0))
 
 /** 载入现有库存表（仅库存 > 0） */
 const loadStockRows = async () => {
   stockLoading.value = true
   try {
-    const res: any = await loadCurrentStockForOutbound({
+    const res = await loadCurrentStockForOutbound({
       keyword: goodsKey.value || undefined,
       page: stockPage.value,
       limit: stockLimit.value
-    })
-    stockRows.value = (res as any).data ?? []
-    stockTotal.value = (res as any).count ?? 0
+    }) as unknown as { data?: StockRow[]; count?: number }
+    stockRows.value = res.data ?? []
+    stockTotal.value = res.count ?? 0
   } finally {
     stockLoading.value = false
   }
@@ -256,7 +262,7 @@ const loadStockRows = async () => {
  * 注意：el-input 的 change 事件仅在「失焦 / 回车」时触发，输入过程中不会刷新，
  * 所以这里监听 input 事件（并保留回车与清空按钮的立即刷新）。
  */
-let goodsSearchTimer: any = null
+let goodsSearchTimer: ReturnType<typeof setTimeout> | null = null
 const onGoodsSearchInput = () => {
   if (goodsSearchTimer) {
     clearTimeout(goodsSearchTimer)
@@ -270,20 +276,23 @@ const onGoodsSearchInput = () => {
 function statusText(s: number) {
   return s === 0 ? '待确认' : s === 1 ? '已出库' : '已驳回'
 }
-function statusType(s: number): any {
+function statusType(s: number): 'warning' | 'success' | 'danger' {
   return s === 0 ? 'warning' : s === 1 ? 'success' : 'danger'
 }
 
 async function reload() {
   loading.value = true
   try {
-    const params: any = { page: page.value, limit: limit.value }
+    // 排序字段（sortProp/sortOrder）是后端分页接口的额外约定，RequisitionQuery 未声明，
+    // 故此处用交叉类型扩展而非退化为 any。
+    const params: RequisitionQuery & { sortProp?: string; sortOrder?: string } =
+      { page: page.value, limit: limit.value }
     if (filters.status !== null) params.status = filters.status
     if (sortProp.value) {
       params.sortProp = sortProp.value
       params.sortOrder = sortOrder.value
     }
-    const res: any = await loadAllRequisition(params)
+    const res = await loadAllRequisition(params) as unknown as { data?: Requisition[]; count?: number; total?: number }
     rows.value = res.data || []
     total.value = res.count || res.total || 0
   } catch {
@@ -293,7 +302,7 @@ async function reload() {
   }
 }
 
-function handleSort({ prop, order }: any) {
+function handleSort({ prop, order }: { prop: string; order: string | null }) {
   sortProp.value = prop
   sortOrder.value = order === 'ascending' ? 'asc' : order === 'descending' ? 'desc' : ''
   reload()
@@ -313,12 +322,12 @@ function openGoodsDialog() {
   loadStockRows()
 }
 
-function pickGoods(row: any) {
-  if (form.items.some((i: any) => i.goodsid === row.goodsId)) {
+function pickGoods(row: StockRow) {
+  if (form.items.some((i: RequisitionFormItem) => i.goodsid === row.goodsId)) {
     ElMessage.warning('该备件已在明细中')
     return
   }
-  const g = goodsList.value.find((x: any) => x.id === row.goodsId)
+  const g = goodsList.value.find((x: GoodsEntity) => x.id === row.goodsId)
   form.items.push({
     goodsid: row.goodsId,
     productcode: row.productcode,
@@ -333,8 +342,8 @@ function pickGoods(row: any) {
   goodsVisible.value = false
 }
 
-function removeItem(row: any) {
-  form.items = form.items.filter((i: any) => i.goodsid !== row.goodsid)
+function removeItem(row: RequisitionFormItem) {
+  form.items = form.items.filter((i: RequisitionFormItem) => i.goodsid !== row.goodsid)
 }
 
 function resetForm() {
@@ -359,14 +368,14 @@ async function submit() {
     ElMessage.warning('请选择领用部门')
     return
   }
-  if (form.items.some((i: any) => !i.number || i.number <= 0)) {
+  if (form.items.some((i: RequisitionFormItem) => !i.number || i.number <= 0)) {
     ElMessage.warning('数量必须大于0')
     return
   }
   // 库存上限检查
-  const overStock = form.items.filter((i: any) => i.number > (i.stock || 0))
+  const overStock = form.items.filter((i: RequisitionFormItem) => i.number > (i.stock || 0))
   if (overStock.length > 0) {
-    ElMessage.warning('以下备件数量超过库存：' + overStock.map((i: any) => i.goodsname).join('、'))
+    ElMessage.warning('以下备件数量超过库存：' + overStock.map((i: RequisitionFormItem) => i.goodsname).join('、'))
     return
   }
   submitting.value = true
@@ -374,14 +383,14 @@ async function submit() {
     const payload = {
       customerid: form.customerid,
       remark: form.remark,
-      items: form.items.map((i: any) => ({
+      items: form.items.map((i: RequisitionFormItem) => ({
         goodsid: i.goodsid,
         number: i.number,
         saleprice: i.saleprice,
         remark: i.remark
       }))
     }
-    const res: any = await addRequisition(payload)
+    const res = await addRequisition(payload) as unknown as { code?: number; msg?: string }
     if (res.code === 200) {
       ElMessage.success('申请已提交，等待库管员确认')
       addVisible.value = false
@@ -396,11 +405,11 @@ async function submit() {
   }
 }
 
-async function openItems(row: any) {
+async function openItems(row: Requisition) {
   currentId.value = row.id
   currentHead.value = row
   try {
-    const res: any = await loadRequisitionItems(row.id)
+    const res = await loadRequisitionItems(row.id) as unknown as { data?: RequisitionItem[] }
     itemRows.value = res.data || []
     itemsVisible.value = true
   } catch {
@@ -408,9 +417,9 @@ async function openItems(row: any) {
   }
 }
 
-async function handleDelete(row: any) {
+async function handleDelete(row: Requisition) {
   if (!await confirm('确认删除该申请单？')) return
-  const res: any = await deleteRequisition(row.id)
+  const res = await deleteRequisition(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已删除')
     reload()
@@ -422,9 +431,12 @@ async function handleDelete(row: any) {
 onMounted(async () => {
   try {
     const [cRes, gRes] = await Promise.all([loadAllCustomerForSelect(), loadAllGoodsForSelect()])
-    customers.value = (cRes as any).data || []
-    goodsList.value = (gRes as any).data || []
-  } catch {}
+    customers.value = (cRes as unknown as { data?: Customer[] }).data || []
+    goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
+  } catch (e) {
+    // v1.8.84 / P2-3：原为空 catch。仅补诊断日志，不改变 UI 行为（reload 仍照常执行）。
+    console.warn('请购申请页加载部门/商品下拉失败:', e)
+  }
   reload()
 })
 </script>

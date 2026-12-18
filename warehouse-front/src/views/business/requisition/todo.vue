@@ -77,8 +77,20 @@ import { useConfirm } from '@/composables/useConfirm'
 const { confirm } = useConfirm()
 import { loadAllRequisition, loadRequisitionItems, loadItemsBatch, confirmRequisition, rejectRequisition } from '@/api/requisition'
 import AppPagination from '@/components/AppPagination.vue'
+// v1.8.84 / P2-5：页面内 any 收敛为具名类型（与请购申请页 apply.vue 共用同一套类型）
+import type { Requisition, RequisitionItem } from '@/types/requisition'
 
-const rows = ref<any[]>([])
+/**
+ * 待办列表行：在 {@link Requisition} 上多一列「明细项数」。
+ *
+ * <p>该列先以占位符 {@code '-'} 渲染，随后由 {@code loadItemsBatch} 一次性回填为数字，
+ * 故类型为 {@code number | string}（模板用 {@code != null} 判断，不再额外区分）。
+ */
+interface TodoRow extends Requisition {
+  itemCount: number | string
+}
+
+const rows = ref<TodoRow[]>([])
 const total = ref(0)
 const pendingCount = ref(0)
 const page = ref(1)
@@ -87,29 +99,32 @@ const loading = ref(false)
 
 const itemsVisible = ref(false)
 const currentId = ref(0)
-const currentHead = ref<any>(null)
-const itemRows = ref<any[]>([])
+const currentHead = ref<Requisition | null>(null)
+const itemRows = ref<RequisitionItem[]>([])
 
 function statusText(s: number) {
   return s === 0 ? '待确认' : s === 1 ? '已出库' : '已驳回'
 }
-function statusType(s: number): any {
+function statusType(s: number): 'warning' | 'success' | 'danger' {
   return s === 0 ? 'warning' : s === 1 ? 'success' : 'danger'
 }
 
 async function reload() {
   loading.value = true
   try {
-    const res: any = await loadAllRequisition({ page: page.value, limit: limit.value, status: 0 })
-    rows.value = (res.data || []).map((r: any) => ({ ...r, itemCount: '-' }))
+    const res = await loadAllRequisition({ page: page.value, limit: limit.value, status: 0 }) as unknown as {
+      data?: Requisition[]; count?: number; total?: number
+    }
+    rows.value = (res.data || []).map((r: Requisition) => ({ ...r, itemCount: '-' }))
     total.value = res.count || res.total || 0
     pendingCount.value = total.value
     // 批量获取各单明细项数（一次请求替代 N 次）
-    const ids = rows.value.map((r: any) => r.id)
+    const ids = rows.value.map((r: TodoRow) => r.id)
     if (ids.length > 0) {
-      const batch: any = await loadItemsBatch(ids)
+      // 后端 loadItemsBatch 返回 { data: { 申请单ID: 明细数组 } }
+      const batch = await loadItemsBatch(ids) as unknown as { data?: Record<string, RequisitionItem[]> }
       const map = batch.data || {}
-      rows.value.forEach((r: any) => {
+      rows.value.forEach((r: TodoRow) => {
         r.itemCount = (map[r.id] || []).length
       })
     }
@@ -120,11 +135,11 @@ async function reload() {
   }
 }
 
-async function openItems(row: any) {
+async function openItems(row: Requisition) {
   currentId.value = row.id
   currentHead.value = row
   try {
-    const res: any = await loadRequisitionItems(row.id)
+    const res = await loadRequisitionItems(row.id) as unknown as { data?: RequisitionItem[] }
     itemRows.value = res.data || []
     itemsVisible.value = true
   } catch {
@@ -132,9 +147,9 @@ async function openItems(row: any) {
   }
 }
 
-async function handleConfirm(row: any) {
+async function handleConfirm(row: Requisition) {
   if (!await confirm(`确认出库申请单 #${row.id}（${row.customername}）？确认后将生成出库并扣减库存。`, '确认出库')) return
-  const res: any = await confirmRequisition(row.id)
+  const res = await confirmRequisition(row.id) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已确认出库')
     itemsVisible.value = false
@@ -144,13 +159,13 @@ async function handleConfirm(row: any) {
   }
 }
 
-async function handleReject(row: any) {
+async function handleReject(row: Requisition) {
   const { value } = await ElMessageBox.prompt('请输入驳回原因', '驳回申请', {
     inputType: 'textarea',
     inputValidator: (v: string) => (v && v.trim().length > 0) || '驳回原因不能为空'
   }).catch(() => ({ value: '' }))
   if (!value) return
-  const res: any = await rejectRequisition(row.id, value)
+  const res = await rejectRequisition(row.id, value) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已驳回')
     itemsVisible.value = false
