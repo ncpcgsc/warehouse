@@ -144,13 +144,17 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import { loadAllTransfer, loadTransferItems, addTransfer, executeTransfer, rejectTransfer, deleteTransfer } from '@/api/transfer'
 import { loadAllCustomerForSelect } from '@/api/customer'
 import { loadAllGoodsForSelect } from '@/api/goods'
 import { usePermission } from '@/composables/usePermission'
 import AppPagination from '@/components/AppPagination.vue'
+// v1.8.84 / P2-5：页面内宽松类型收敛为具名类型（契约类型已由 api/transfer.ts 导出）
+import type { TransferItemRecord, TransferPayload, TransferQuery, TransferRecord } from '@/api/transfer'
+import type { Customer } from '@/types/customer'
+import type { Goods as GoodsEntity } from '@/types/goods'
 
 const { hasPermission } = usePermission()
 const canCreate = computed(() => hasPermission('transfer:create'))
@@ -158,7 +162,7 @@ const canExecute = computed(() => hasPermission('transfer:execute'))
 const canReject = computed(() => hasPermission('transfer:reject'))
 const canDelete = computed(() => hasPermission('transfer:delete'))
 
-const rows = ref<any[]>([])
+const rows = ref<TransferRecord[]>([])
 const total = ref(0)
 const page = ref(1)
 const limit = ref(10)
@@ -166,13 +170,13 @@ const loading = ref(false)
 
 const filters = reactive({ status: null as number | null })
 
-const customers = ref<any[]>([])
-const goodsList = ref<any[]>([])
+const customers = ref<Customer[]>([])
+const goodsList = ref<GoodsEntity[]>([])
 
 const addVisible = ref(false)
 const submitting = ref(false)
-const form = reactive({ fromcustomerid: null as number | null, tocustomerid: null as number | null, remark: '', items: [] as any[] })
-const formRef = ref<any>(null)
+const form = reactive({ fromcustomerid: null as number | null, tocustomerid: null as number | null, remark: '', items: [] as TransferItemRecord[] })
+const formRef = ref<FormInstance>()
 const formRules = {
   fromcustomerid: [{ required: true, message: '请选择调出部门', trigger: 'change' }],
   tocustomerid: [{ required: true, message: '请选择调入部门', trigger: 'change' }]
@@ -182,13 +186,13 @@ const goodsVisible = ref(false)
 const goodsKey = ref('')
 const itemsVisible = ref(false)
 const currentId = ref(0)
-const currentHead = ref<any>(null)
-const itemRows = ref<any[]>([])
+const currentHead = ref<TransferRecord | null>(null)
+const itemRows = ref<TransferItemRecord[]>([])
 
 const filteredGoods = computed(() => {
   const key = goodsKey.value.toLowerCase()
   // 现有库存合计：按物料聚合后的总数量，仅统计库存 > 0 的物料
-  const map = new Map<number, any>()
+  const map = new Map<number, GoodsEntity>()
   for (const g of goodsList.value) {
     const qty = Number(g.number || 0)
     if (!(qty > 0)) continue
@@ -198,28 +202,28 @@ const filteredGoods = computed(() => {
   }
   let list = Array.from(map.values())
   if (key) {
-    list = list.filter((g: any) => (g.goodsname && g.goodsname.toLowerCase().includes(key)) || (g.productcode && g.productcode.toLowerCase().includes(key)))
+    list = list.filter((g: GoodsEntity) => (g.goodsname && g.goodsname.toLowerCase().includes(key)) || (g.productcode && g.productcode.toLowerCase().includes(key)))
   }
-  return list.sort((a: any, b: any) => Number(b.number) - Number(a.number))
+  return list.sort((a: GoodsEntity, b: GoodsEntity) => Number(b.number) - Number(a.number))
 })
 
 /** 现有库存合计（统计字段用） */
 const totalStockSum = computed(() =>
-  filteredGoods.value.reduce((s: number, g: any) => s + Number(g.number || 0), 0))
+  filteredGoods.value.reduce((s: number, g: GoodsEntity) => s + Number(g.number || 0), 0))
 
 function statusText(s: number) {
   return s === 0 ? '待审核' : s === 1 ? '已执行' : '已驳回'
 }
-function statusType(s: number): any {
+function statusType(s: number): 'warning' | 'success' | 'danger' {
   return s === 0 ? 'warning' : s === 1 ? 'success' : 'danger'
 }
 
 async function reload() {
   loading.value = true
   try {
-    const params: any = { page: page.value, limit: limit.value }
+    const params: TransferQuery = { page: page.value, limit: limit.value }
     if (filters.status !== null) params.status = filters.status
-    const res: any = await loadAllTransfer(params)
+    const res = (await loadAllTransfer(params)) as unknown as { data?: TransferRecord[]; count?: number; total?: number }
     rows.value = res.data || []
     total.value = res.count || res.total || 0
   } catch {
@@ -242,8 +246,8 @@ function openGoodsDialog() {
   goodsVisible.value = true
 }
 
-function pickGoods(row: any) {
-  if (form.items.some((i: any) => i.goodsid === row.id)) {
+function pickGoods(row: GoodsEntity) {
+  if (form.items.some((i: TransferItemRecord) => i.goodsid === row.id)) {
     ElMessage.warning('该备件已在明细中')
     return
   }
@@ -258,8 +262,8 @@ function pickGoods(row: any) {
   goodsVisible.value = false
 }
 
-function removeItem(row: any) {
-  form.items = form.items.filter((i: any) => i.goodsid !== row.goodsid)
+function removeItem(row: TransferItemRecord) {
+  form.items = form.items.filter((i: TransferItemRecord) => i.goodsid !== row.goodsid)
 }
 
 function resetForm() {
@@ -282,19 +286,19 @@ async function submit() {
     ElMessage.warning('请至少添加一项备件')
     return
   }
-  if (form.items.some((i: any) => !i.number || i.number <= 0)) {
+  if (form.items.some((i: TransferItemRecord) => !i.number || i.number <= 0)) {
     ElMessage.warning('数量必须大于0')
     return
   }
   submitting.value = true
   try {
-    const payload = {
+    const payload: TransferPayload = {
       fromcustomerid: form.fromcustomerid,
       tocustomerid: form.tocustomerid,
       remark: form.remark,
-      items: form.items.map((i: any) => ({ goodsid: i.goodsid, number: i.number, remark: i.remark }))
+      items: form.items.map((i: TransferItemRecord) => ({ goodsid: i.goodsid, number: i.number, remark: i.remark }))
     }
-    const res: any = await addTransfer(payload)
+    const res = (await addTransfer(payload)) as unknown as { code?: number; msg?: string }
     if (res.code === 200) {
       ElMessage.success('调拨单已提交，等待库管员审核')
       addVisible.value = false
@@ -309,11 +313,11 @@ async function submit() {
   }
 }
 
-async function openItems(row: any) {
+async function openItems(row: TransferRecord) {
   currentId.value = row.id
   currentHead.value = row
   try {
-    const res: any = await loadTransferItems(row.id)
+    const res = (await loadTransferItems(row.id)) as unknown as { data?: TransferItemRecord[] }
     itemRows.value = res.data || []
     itemsVisible.value = true
   } catch {
@@ -321,9 +325,9 @@ async function openItems(row: any) {
   }
 }
 
-async function handleExecute(row: any) {
+async function handleExecute(row: TransferRecord) {
   await ElMessageBox.confirm(`确认执行调拨单 #${row.id}（${row.fromcustomername} → ${row.tocustomerid}）？`, '执行调拨', { type: 'warning' })
-  const res: any = await executeTransfer(row.id)
+  const res = (await executeTransfer(row.id)) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已执行')
     itemsVisible.value = false
@@ -333,13 +337,13 @@ async function handleExecute(row: any) {
   }
 }
 
-async function handleReject(row: any) {
+async function handleReject(row: TransferRecord) {
   const { value } = await ElMessageBox.prompt('请输入驳回原因', '驳回调拨', {
     inputType: 'textarea',
     inputValidator: (v: string) => (v && v.trim().length > 0) || '驳回原因不能为空'
   }).catch(() => ({ value: '' }))
   if (!value) return
-  const res: any = await rejectTransfer(row.id, value)
+  const res = (await rejectTransfer(row.id, value)) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已驳回')
     itemsVisible.value = false
@@ -349,9 +353,9 @@ async function handleReject(row: any) {
   }
 }
 
-async function handleDelete(row: any) {
+async function handleDelete(row: TransferRecord) {
   await ElMessageBox.confirm('确认删除该调拨单？', '提示', { type: 'warning' })
-  const res: any = await deleteTransfer(row.id)
+  const res = (await deleteTransfer(row.id)) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('已删除')
     reload()
@@ -363,8 +367,8 @@ async function handleDelete(row: any) {
 onMounted(async () => {
   try {
     const [cRes, gRes] = await Promise.all([loadAllCustomerForSelect(), loadAllGoodsForSelect()])
-    customers.value = (cRes as any).data || []
-    goodsList.value = (gRes as any).data || []
+    customers.value = (cRes as unknown as { data?: Customer[] }).data || []
+    goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
   } catch {}
   reload()
 })

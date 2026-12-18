@@ -11,7 +11,7 @@ REM
 REM Default is DRY-RUN / ALERT ONLY: it writes logs and exits non-zero, but does
 REM NOT start or stop any service (must not fight stop.bat or a maintenance window).
 REM Service-level auto-restart belongs to the Windows service / scheduled task
-REM registration described in å®ˆæŠ¤ä¸ŽæŽ¢æ´»è¯´æ˜Ž.md.
+REM registration described in ÊØ»¤ÓëÌ½»îËµÃ÷.md.
 REM
 REM WAREHOUSE_HOME overrides the installation directory (default D:/Dwarehouse).
 REM Exit 0 = all UP; 1 = at least one DOWN.
@@ -19,6 +19,8 @@ REM ===========================================================================
 set "SITE=%WAREHOUSE_HOME%"
 if not defined SITE set "SITE=D:/Dwarehouse"
 set "SITE=%SITE:/=\%"
+REM v1.8.84 / OPS-05: ÏÔÊ½¹Ì¶¨ PATH(ÈÎÎñ»·¾³ PATH Î´Õ¹¿ª»áµ¼ÖÂ netstat/curl ±¨ 9009)
+set "PATH=%SystemRoot%\System32;%SystemRoot%;%SystemRoot%\System32\Wbem;%PATH%"
 set "LOGDIR=%SITE%\logs"
 if not exist "%LOGDIR%" mkdir "%LOGDIR%" >nul 2>&1
 set "LOG=%LOGDIR%\watchdog.log"

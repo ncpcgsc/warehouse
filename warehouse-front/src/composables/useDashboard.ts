@@ -2,6 +2,50 @@ import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { loadAllWarningGoods, loadDashboardStats, loadRecentOperations } from '@/api/goods'
 import { useECharts, CHART_COLORS } from '@/composables/useECharts'
 import { ElMessage } from 'element-plus'
+import type { Goods } from '@/types/goods'
+
+/**
+ * v1.8.84 / P2-5：仪表盘数据结构类型。
+ *
+ * <p>替换原先 11 处 `any`。这些字段与后端 DataGridView / 统计接口的 JSON 一一对应，
+ * 字段名一旦被后端改名，vue-tsc 在编译期即可发现，而不是等到运行时白屏。
+ */
+interface DashboardStats {
+  stockTotal: number
+  goodsTotal: number
+  warningCount: number
+  outOfStockCount: number
+  todayInport: number
+  todayOutbound: number
+  weekLabels: string[]
+  weekInport: number[]
+  weekOutbound: number[]
+}
+
+/** 预警行：复用 Goods 的库存字段，number/dangernum 在接口返回值中可能为字符串（故放宽） */
+type WarningGoodsItem = Pick<Goods, 'id' | 'goodsname' | 'number' | 'dangernum'> & {
+  [key: string]: unknown
+}
+
+/** 最近出入库记录：后端返回字段较多且随单据类型变化，保留 index signature 但不再是 any */
+type RecentOperation = Record<string, unknown>
+
+interface WarningPage {
+  data: WarningGoodsItem[]
+  count?: number
+}
+
+interface OperationPage {
+  data: RecentOperation[]
+}
+
+/** 趋势图 tooltip 回调参数（本项目实际读取字段） */
+interface TrendTooltipParam {
+  name: string
+  seriesName?: string
+  marker?: string
+  value: number
+}
 
 /**
  * 首页仪表盘 composable（v1.8.38 L1 渐进拆分）。
@@ -32,12 +76,12 @@ export function useDashboard() {
   const weekOutbound = ref<number[]>([])
 
   // ---- 预警列表（数据源：GET /goods/loadAllWarningGoods）----
-  const warningGoods = ref<any[]>([])
+  const warningGoods = ref<WarningGoodsItem[]>([])
   /** v1.8.60 / PERF-01：预警总数（服务端 count），用于角标与「查看全部」判定 */
   const warningTotal = ref(0)
 
   // ---- 最近出入库记录（数据源：GET /goods/loadRecentOperations）----
-  const recentOps = ref<any[]>([])
+  const recentOps = ref<RecentOperation[]>([])
 
   // ---- 图表实例 ----
   const statusChart = useECharts()
@@ -45,13 +89,13 @@ export function useDashboard() {
   const statusChartRef = statusChart.chartRef
   const trendChartRef = trendChart.chartRef
 
-  const fmtNum = (v: any) => {
+  const fmtNum = (v: unknown) => {
     const n = Number(v)
     return Number.isFinite(n) ? n.toLocaleString('zh-CN') : '0'
   }
-  const numVal = (v: any) => Number(v) || 0
+  const numVal = (v: unknown) => Number(v) || 0
 
-  const fmtTime = (t: any) => {
+  const fmtTime = (t: unknown) => {
     if (t == null || t === '') return '-'
     if (typeof t === 'number') {
       const d = new Date(t)
@@ -77,7 +121,7 @@ export function useDashboard() {
   /** v1.8.19：仅渲染前 WARNING_DISPLAY_LIMIT 行（全量 1506 行渲染是首页性能瓶颈） */
   const displayedWarningGoods = computed(() => sortedWarningGoods.value.slice(0, WARNING_DISPLAY_LIMIT))
 
-  function warningRowClass({ row }: { row: any }) {
+  function warningRowClass({ row }: { row: WarningGoodsItem }) {
     return numVal(row.number) <= 0 ? 'warning-row-out' : ''
   }
 
@@ -125,9 +169,10 @@ export function useDashboard() {
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        formatter: (params: any) => {
-          let html = `<b>${params[0].name}</b><br/>`
-          params.forEach((p: any) => {
+        formatter: (params: unknown) => {
+          const items = (Array.isArray(params) ? params : [params]) as TrendTooltipParam[]
+          let html = `<b>${items[0].name}</b><br/>`
+          items.forEach((p: TrendTooltipParam) => {
             html += `${p.marker} ${p.seriesName}：<b>${Number(p.value).toLocaleString()}</b><br/>`
           })
           return html
@@ -175,7 +220,7 @@ export function useDashboard() {
     ])
 
     if (statsRes.status === 'fulfilled' && statsRes.value) {
-      const res: any = statsRes.value
+      const res = statsRes.value as unknown as DashboardStats
       stockTotal.value = numVal(res.stockTotal)
       goodsTotal.value = numVal(res.goodsTotal)
       warningCount.value = numVal(res.warningCount)
@@ -192,7 +237,7 @@ export function useDashboard() {
     }
 
     if (goodsRes.status === 'fulfilled' && goodsRes.value) {
-      const res: any = goodsRes.value
+      const res = goodsRes.value as unknown as WarningPage
       if (res.data) {
         warningGoods.value = res.data
       }
@@ -203,7 +248,7 @@ export function useDashboard() {
     }
 
     if (opsRes.status === 'fulfilled' && opsRes.value) {
-      const res: any = opsRes.value
+      const res = opsRes.value as unknown as OperationPage
       if (res.data) {
         recentOps.value = res.data
       }

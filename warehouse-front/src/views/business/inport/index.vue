@@ -49,7 +49,7 @@
           <el-upload
             :show-file-list="false"
             accept=".xlsx,.xls"
-            :before-upload="(file: any) => { handleImportInport(file); return false }"
+            :before-upload="(file: File) => { handleImportInport(file); return false }"
           >
             <el-button type="warning">
               <el-icon><Upload /></el-icon> 导入
@@ -223,12 +223,16 @@ import { addOutport } from '@/api/outport'
 import { loadAllProviderForSelect } from '@/api/provider'
 import { loadAllGoodsForSelect } from '@/api/goods'
 import { downloadBlob } from '@/utils/download'
+// v1.8.84 / P2-5：页面内宽松类型收敛为具名类型（与出库页 outbound/index.vue 同一套写法）
+import type { Inport, InportBatchResult, InportBatchRow, InportFormModel, InportImportData, InportPayload, InportQuery } from '@/types/inport'
+import type { Provider } from '@/types/provider'
+import type { Goods as GoodsEntity } from '@/types/goods'
 
 const tableRef = ref()
 const dialogRef = ref()
 const isEdit = ref(false)
-const providers = ref<any[]>([])
-const goodsList = ref<any[]>([])
+const providers = ref<Provider[]>([])
+const goodsList = ref<GoodsEntity[]>([])
 const backDialogVisible = ref(false)
 const backForm = reactive({ id: 0, number: 1, remark: '' })
 
@@ -256,7 +260,7 @@ const makeProviderFilter = () => {
   const key = ref('')
   return {
     key,
-    options: computed(() => providers.value.filter((p: any) => fuzzyMatch(p.providername, key.value))),
+    options: computed(() => providers.value.filter((p: Provider) => fuzzyMatch(p.providername, key.value))),
     method: (q: string) => { key.value = q }
   }
 }
@@ -266,7 +270,7 @@ const batchProviderF = makeProviderFilter()
 
 // 备品备件选择弹窗（v1.8.12 换用共享组件 GoodsPickerDialog，搜索/分页/选择逻辑全部内聚组件内）
 const goodsDialogVisible = ref(false)
-const currentFormData = ref<any>({})
+const currentFormData = ref<InportFormModel>({})
 const selectedGoodsLabel = ref('')
 
 const searchParams = reactive({ providerid: null as number | null, goodsid: null as number | null })
@@ -281,12 +285,12 @@ const rules = {
 const handleSearch = () => tableRef.value?.reload()
 const handleReset = () => { searchParams.providerid = null; searchParams.goodsid = null }
 
-const openGoodsDialog = (formData: any) => {
+const openGoodsDialog = (formData: InportFormModel) => {
   currentFormData.value = formData
   goodsDialogVisible.value = true
 }
 
-const handleGoodsSelect = (row: any) => {
+const handleGoodsSelect = (row: GoodsEntity) => {
   currentFormData.value.goodsid = row.id
   selectedGoodsLabel.value = (row.productcode ? row.productcode + ' - ' : '') + row.goodsname
   if (!currentFormData.value.inportprice && row.price != null) {
@@ -295,14 +299,17 @@ const handleGoodsSelect = (row: any) => {
   goodsDialogVisible.value = false
 }
 
-const handleEdit = (row: any) => {
+const handleEdit = (row: Inport) => {
   isEdit.value = true
-  const g = goodsList.value.find((x: any) => x.id === row.goodsid)
+  const g = goodsList.value.find((x: GoodsEntity) => x.id === row.goodsid)
   selectedGoodsLabel.value = g ? (g.productcode ? g.productcode + ' - ' : '') + (g.goodsname || '') : ''
   dialogRef.value?.open(row, true)
 }
 
-const handleSubmitApi = (data: any) => isEdit.value ? updateInport(data) : addInport(data)
+const handleSubmitApi = (data: InportFormModel) => {
+  const payload = data as InportPayload
+  return isEdit.value ? updateInport(payload) : addInport(payload)
+}
 
 // v1.8.33：导入改为「按月份覆盖」—— 会先清空本次数据涉及月份的全部历史入库单再写入。
 // 这是破坏性操作，必须在真正提交前让用户确认，并把覆盖口径（月份 + 替换条数）如实回显。
@@ -318,9 +325,9 @@ const handleImportInport = async (file: File) => {
   } catch {
     return
   }
-  const res: any = await importInport(file)
+  const res = (await importInport(file)) as unknown as { code?: number; msg?: string; data?: InportImportData }
   if (res && res.code === 200) {
-    const d = res.data || {}
+    const d = res.data || ({} as InportImportData)
     if (d.fail > 0) {
       ElMessage.warning(res.msg || '部分数据导入失败')
     } else {
@@ -338,11 +345,11 @@ const handleImportInport = async (file: File) => {
 
 const handleExportInport = async () => {
   try {
-    const cleanParams: Record<string, any> = {}
+    const cleanParams: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(searchParams)) {
       if (v !== null && v !== undefined) cleanParams[k] = v
     }
-    const blob: any = await exportInport(cleanParams)
+    const blob = (await exportInport(cleanParams as InportQuery)) as unknown as Blob
     downloadBlob(blob, '入库数据.xlsx')
   } catch {
     ElMessage.error('导出失败，请重试')
@@ -351,18 +358,18 @@ const handleExportInport = async () => {
 
 const handleExportTemplate = async () => {
   try {
-    const blob: any = await exportInportTemplate()
+    const blob = (await exportInportTemplate()) as unknown as Blob
     downloadBlob(blob, '入库数据导入模板.xlsx')
   } catch {}
 }
 
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: Inport) => {
   if (!await confirm('确认删除？删除后将同时删除该入库单的所有退货记录。')) return
   await deleteInport(row.id)
   tableRef.value?.reload()
 }
 
-const handleBack = (row: any) => {
+const handleBack = (row: Inport) => {
   backForm.id = row.id
   backForm.number = 1
   backForm.remark = ''
@@ -370,7 +377,7 @@ const handleBack = (row: any) => {
 }
 
 const handleBackSubmit = async () => {
-  const res: any = await addOutport(backForm.id, backForm.number, backForm.remark)
+  const res = (await addOutport(backForm.id, backForm.number, backForm.remark)) as unknown as { code?: number }
   if (res.code === 200) {
     ElMessage.success('退货成功')
     backDialogVisible.value = false
@@ -397,8 +404,8 @@ const batchForm = reactive({
 const batchItems = ref<BatchItem[]>([])
 
 /** 商品行只读展示文案 */
-const goodsLabelOf = (gid: any) => {
-  const g = goodsList.value.find((x: any) => x.id === gid)
+const goodsLabelOf = (gid: number | null) => {
+  const g = goodsList.value.find((x: GoodsEntity) => x.id === gid)
   return g ? (g.productcode ? g.productcode + ' - ' : '') + g.goodsname : `商品#${gid}`
 }
 
@@ -421,7 +428,7 @@ const openBatchPick = () => {
   batchPickVisible.value = true
 }
 
-const confirmBatchPick = (rows: any[]) => {
+const confirmBatchPick = (rows: GoodsEntity[]) => {
   if (!rows.length) return
   let added = 0, skipped = 0
   for (const g of rows) {
@@ -443,12 +450,18 @@ const confirmBatchPick = (rows: any[]) => {
 const lineAmount = (row: BatchItem) => Number(row.number || 0) * Number(row.inportprice || 0)
 const batchTotalAmount = computed(() => batchItems.value.reduce((s, r) => s + lineAmount(r), 0))
 
-const batchSummary = (param: any) => {
+/** 合计行入参：录入表（BatchItem）与批次明细表（InportBatchRow）共用，只读「数量 / 入库价」两列 */
+interface SummaryRow {
+  number?: number | null
+  inportprice?: number | null
+}
+
+const batchSummary = (param: { columns: Array<{ label?: string }>; data: SummaryRow[] }) => {
   const { columns, data } = param
-  return columns.map((col: any, i: number) => {
+  return columns.map((col, i) => {
     if (i === 0) return '合计'
-    if (col.label === '数量') return data.reduce((s: number, r: any) => s + Number(r.number || 0), 0)
-    if (col.label === '金额') return '¥' + data.reduce((s: number, r: any) => s + Number(r.number || 0) * Number(r.inportprice || 0), 0).toFixed(2)
+    if (col.label === '数量') return String(data.reduce((s: number, r: SummaryRow) => s + Number(r.number || 0), 0))
+    if (col.label === '金额') return '¥' + data.reduce((s: number, r: SummaryRow) => s + Number(r.number || 0) * Number(r.inportprice || 0), 0).toFixed(2)
     return ''
   })
 }
@@ -465,12 +478,12 @@ const submitBatch = async () => {
   }
   batchSubmitting.value = true
   try {
-    const res: any = await addInportBatch({
+    const res = (await addInportBatch({
       providerid: batchForm.providerid!,
       inporttime: batchForm.inporttime || undefined,
       remark: batchForm.remark || undefined,
       items: items.map(r => ({ goodsid: r.goodsid!, number: r.number!, inportprice: r.inportprice ?? undefined }))
-    })
+    })) as unknown as InportBatchResult
     if (res.code === 200) {
       batchDialogVisible.value = false
       ElMessage.success(`多商品入库成功（${res.rows} 行，批次 ${res.batchno}）`)
@@ -484,11 +497,11 @@ const submitBatch = async () => {
 
 // ---------- 批次汇总/明细（v1.8.9） ----------
 const batchDetailVisible = ref(false)
-const batchDetailRows = ref<any[]>([])
+const batchDetailRows = ref<InportBatchRow[]>([])
 const batchDetailTitle = ref('入库批次明细')
 
 const openBatchDetail = async (batchno: string) => {
-  const res: any = await loadInportBatch(batchno)
+  const res = (await loadInportBatch(batchno)) as unknown as { code?: number; data?: InportBatchRow[] }
   if (res.code === 0 && res.data) {
     batchDetailRows.value = res.data
     batchDetailTitle.value = `入库批次明细（${batchno}）`
@@ -501,8 +514,8 @@ const openBatchDetail = async (batchno: string) => {
 onMounted(async () => {
   try {
     const [pRes, gRes] = await Promise.all([loadAllProviderForSelect(), loadAllGoodsForSelect()])
-    providers.value = (pRes as any).data || []
-    goodsList.value = (gRes as any).data || []
+    providers.value = (pRes as unknown as { data?: Provider[] }).data || []
+    goodsList.value = (gRes as unknown as { data?: GoodsEntity[] }).data || []
   } catch {}
 })
 </script>

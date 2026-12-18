@@ -118,7 +118,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
+import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import {
   loadAllStocktaking, loadStocktakingItems, addStocktaking, updateRealNumber,
@@ -146,7 +146,7 @@ const filters = reactive({ status: null as number | null })
 const addVisible = ref(false)
 const submitting = ref(false)
 const form = reactive({ title: '', remark: '' })
-const formRef = ref<any>(null)
+const formRef = ref<FormInstance>()
 const formRules = {
   title: [{ required: true, message: '请填写盘点名称', trigger: 'blur' }]
 }

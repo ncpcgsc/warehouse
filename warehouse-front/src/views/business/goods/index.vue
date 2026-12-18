@@ -207,18 +207,41 @@ import { loadAllGoods, addGoods, updateGoods, deleteGoods, updateGoodsAvailable,
 import { loadAllProviderForSelect } from '@/api/provider'
 import { loadAllCategoryForSelect, addCategory } from '@/api/category'
 import { getImageUrl } from '@/api/file'
+// v1.8.84 / P2-5：页面内宽松类型收敛为具名类型
+import type { Goods, GoodsPayload } from '@/types/goods'
+import type { Provider } from '@/types/provider'
+import type { Category } from '@/types/category'
+
+/** CrudDialog 表单模型：新增时为空对象，故全部字段可选（与 GoodsPayload 同形） */
+type GoodsFormModel = Partial<Goods>
+
+/**
+ * ElMessageBox 取消时 reject 'cancel'（字符串）或带 message='cancel' 的对象；
+ * 其余一律按真实失败提示。用于收敛 catch 子句的宽松类型。
+ */
+const isCancelError = (e: unknown): boolean => {
+  if (e === 'cancel') return true
+  const msg = (e as { message?: unknown } | null | undefined)?.message
+  return msg === 'cancel'
+}
+
+/** 取异常的可读文案（保持原 `e?.message || '请重试'` 的口径） */
+const errorTextOf = (e: unknown): string => {
+  const msg = (e as { message?: unknown } | null | undefined)?.message
+  return msg ? String(msg) : '请重试'
+}
 
 const tableRef = ref()
 const dialogRef = ref()
 const importVisible = ref(false)
 const categoryPopoverRef = ref()
 const isEdit = ref(false)
-const providers = ref<any[]>([])
-const categories = ref<any[]>([])
+const providers = ref<Provider[]>([])
+const categories = ref<Category[]>([])
 const newCategoryName = ref('')
 const attrList = ref<{ key: string; value: string }[]>([])
 
-const autoProductCode = (formData: any) => {
+const autoProductCode = (formData?: GoodsFormModel) => {
   const name = (formData?.goodsname || '').trim()
   const spec = (formData?.size || '').trim()
   const unit = (formData?.goodspackage || '').trim()
@@ -256,7 +279,7 @@ const handleReset = () => {
 const parseAttribute = (val: string): { key: string; value: string }[] => {
   try { return JSON.parse(val) } catch { return [] }
 }
-const syncAttribute = (formData: any) => {
+const syncAttribute = (formData: GoodsFormModel) => {
   const valid = attrList.value.filter(a => a.key.trim())
   formData.attribute = valid.length ? JSON.stringify(valid) : ''
 }
@@ -265,28 +288,28 @@ const handleAdd = () => {
   attrList.value = []
   dialogRef.value?.open({}, false)
 }
-const handleEdit = (row: any) => {
+const handleEdit = (row: Goods) => {
   isEdit.value = true
   attrList.value = row.attribute ? parseAttribute(row.attribute) : []
   dialogRef.value?.open(row, true)
 }
-const handleSubmitApi = (data: any) => isEdit.value ? updateGoods(data) : addGoods(data)
+const handleSubmitApi = (data: GoodsPayload) => isEdit.value ? updateGoods(data) : addGoods(data)
 
-const fillAutoCode = (formData: any) => {
+const fillAutoCode = (formData: GoodsFormModel) => {
   formData.productcode = autoProductCode(formData)
 }
 
-const handleCheckProductCode = async (formData: any) => {
+const handleCheckProductCode = async (formData: GoodsFormModel) => {
   const code = (formData.productcode || '').trim()
   if (!code) return
   try {
-    const res: any = await checkProductCode(code, isEdit.value ? formData.id : undefined)
+    const res = (await checkProductCode(code, isEdit.value ? formData.id : undefined)) as unknown as { exists?: boolean }
     if (res && res.exists) {
       ElMessage.warning('商品编码已存在：' + code + '，请更换后再保存')
     }
   } catch { /* 编码查重接口异常时静默忽略，不妨碍保存流程 */ }
 }
-const handleToggleAvailable = async (row: any) => {
+const handleToggleAvailable = async (row: Goods) => {
   const newStatus = row.available === 1 ? 0 : 1
   const action = newStatus === 1 ? '上架' : '下架'
   try {
@@ -294,21 +317,21 @@ const handleToggleAvailable = async (row: any) => {
     await updateGoodsAvailable(row.id, newStatus)
     ElMessage.success(`${action}成功`)
     tableRef.value?.reload()
-  } catch (e: any) {
-    if (e !== 'cancel' && e?.message !== 'cancel') {
-      ElMessage.error(`${action}失败：${e?.message || '请重试'}`)
+  } catch (e: unknown) {
+    if (!isCancelError(e)) {
+      ElMessage.error(`${action}失败：${errorTextOf(e)}`)
     }
   }
 }
-const handleQuickAddCategory = async (formData: any) => {
+const handleQuickAddCategory = async (formData: GoodsFormModel) => {
   const name = newCategoryName.value.trim()
   if (!name) return
-  const res: any = await addCategory({ catename: name })
+  const res = (await addCategory({ catename: name })) as unknown as { code?: number; msg?: string }
   if (res.code === 200) {
     ElMessage.success('分类创建成功')
-    const list: any = await loadAllCategoryForSelect()
+    const list = (await loadAllCategoryForSelect()) as unknown as { data?: Category[] }
     categories.value = list.data || []
-    const created = (list.data || []).find((c: any) => c.catename === name)
+    const created = (list.data || []).find((c: Category) => c.catename === name)
     if (created) formData.categoryid = created.id
     newCategoryName.value = ''
     categoryPopoverRef.value?.hide()
@@ -316,14 +339,14 @@ const handleQuickAddCategory = async (formData: any) => {
     ElMessage.error(res.msg || '创建失败')
   }
 }
-const handleDelete = async (row: any) => {
+const handleDelete = async (row: Goods) => {
   try {
     await ElMessageBox.confirm('确认删除该备品备件？', '提示', { type: 'warning' })
     await deleteGoods(row.id)
     ElMessage.success('删除成功')
     tableRef.value?.reload()
-  } catch (e: any) {
-    if (e !== 'cancel' && e?.message !== 'cancel') {
+  } catch (e: unknown) {
+    if (!isCancelError(e)) {
       ElMessage.error('删除失败')
     }
   }
@@ -333,10 +356,10 @@ const handleDelete = async (row: any) => {
 onMounted(async () => {
   const [providerRes, categoryRes] = await Promise.allSettled([loadAllProviderForSelect(), loadAllCategoryForSelect()])
   if (providerRes.status === 'fulfilled') {
-    providers.value = providerRes.value.data || []
+    providers.value = (providerRes.value as unknown as { data?: Provider[] }).data || []
   }
   if (categoryRes.status === 'fulfilled') {
-    categories.value = categoryRes.value.data || []
+    categories.value = (categoryRes.value as unknown as { data?: Category[] }).data || []
   }
 })
 </script>

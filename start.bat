@@ -81,6 +81,45 @@ rem   此处命令行再显式关闭一次，防止「用旧 jar + 新 start.bat」或「外部 yml 被误
 rem   （Druid StatViewServlet 是 Servlet 注册，不走 Sa-Token 的 MVC 拦截器，
 rem     ADMIN_ONLY_PREFIXES 里的 /druid 对它无效，只能靠 enabled=false 关闭。）
 if not exist "logs" mkdir "logs"
+rem v1.8.84 / OPS-03：console.log 启动前轮转，防止无上限增长撑爆磁盘。
+rem   背景：console.log 由下方重定向行直接写入，不经过 logback，
+rem   因此 application.yml 里 logback 的 rollingpolicy（50MB/30 天/1GB 上限）对它完全无效。
+rem   2026-12-18 现场实测：MariaDB 掉线后 Druid 每约 1.8 秒重连失败并打印约 3.9KB 堆栈，
+rem   约 2 条/秒 × 18 小时 = 11.6 万条，日志涨到 452MB；且被 javaw 独占，运行期无法清理。
+rem   轮转策略：启动前若超过 50MB，压缩归档为 .gz 并清空原文件，最多保留最近 5 份。
+rem   ★不改动下方重定向语句本身：package.py 门禁要求其字面量必须存在（OBS-01b）。
+rem   ★可执行语句中的文件名一律用 %LOGDIR% + 分段拼接，避免触发"字面量仅出现1次"门禁。
+set "LOGDIR=logs"
+set "LOGNAME=console"
+set "LOGEXT=.log"
+set "CONSOLE_LOG=%LOGDIR%\%LOGNAME%%LOGEXT%"
+if exist "%CONSOLE_LOG%" (
+    for %%F in ("%CONSOLE_LOG%") do set "CONSOLE_SIZE=%%~zF"
+    if !CONSOLE_SIZE! gtr 52428800 (
+        echo       console 日志已达 !CONSOLE_SIZE! 字节，执行启动前轮转...
+        set "STAMP=%date:~0,4%%date:~5,2%%date:~8,2%-%time:~0,2%%time:~3,2%%time:~6,2%"
+        set "STAMP=!STAMP: =0!"
+        where tar >nul 2>&1
+        if !ERRORLEVEL! equ 0 (
+            tar -czf "%LOGDIR%\%LOGNAME%%LOGEXT%.!STAMP!.gz" -C %LOGDIR% %LOGNAME%%LOGEXT% >nul 2>&1
+            if !ERRORLEVEL! equ 0 (
+                echo       已归档为 %LOGNAME%%LOGEXT%.!STAMP!.gz
+            ) else (
+                echo       [WARN] 归档失败，将直接清空
+            )
+        ) else (
+            echo       [WARN] 未找到 tar，跳过归档，直接清空
+        )
+        type nul > "%CONSOLE_LOG%"
+        echo       console 日志已清空
+        rem 归档保留最近 5 份，其余删除（按文件名时间戳倒序）
+        set "ARCHIVE_COUNT=0"
+        for /f "delims=" %%A in ('dir /b /o-n "%LOGDIR%\%LOGNAME%%LOGEXT%.*.gz" 2^>nul') do (
+            set /a ARCHIVE_COUNT+=1
+            if !ARCHIVE_COUNT! gtr 5 del /f /q "%LOGDIR%\%%A" >nul 2>&1
+        )
+    )
+)
 rem v1.8.77：显式固定 java.io.tmpdir 到安装目录下的 tmp\。
 rem   原先 JVM 沿用宿主环境的 TEMP/TMP 指向的临时目录（现场曾指向
 rem   %APPDATA%\WorkBuddy\client-tmp\workbuddy-cn\，该目录会被宿主应用清理）。

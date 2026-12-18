@@ -181,7 +181,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, type FormInstance } from 'element-plus'
 import { useConfirm } from '@/composables/useConfirm'
 
 const { confirm } = useConfirm()
@@ -214,7 +214,7 @@ const goodsList = ref<any[]>([])
 const addVisible = ref(false)
 const submitting = ref(false)
 const form = reactive({ customerid: null as number | null, remark: '', items: [] as any[] })
-const formRef = ref<any>(null)
+const formRef = ref<FormInstance>()
 const formRules = {
   customerid: [{ required: true, message: '请选择领用部门', trigger: 'change' }]
 }
