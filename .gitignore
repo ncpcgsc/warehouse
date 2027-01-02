@@ -78,5 +78,7 @@ warehouse_cj.txt
 !/README.md
 !/LICENSE
 !/安装说明.md
+!/manual-images/
+!/manual-images/*.png
 !/备品备件库存管理系统v1.8.86安装使用说明.docx
 
